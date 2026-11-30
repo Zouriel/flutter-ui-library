@@ -31,6 +31,8 @@ class _Send {
     required this.busy,
     required this.onSend,
     required this.onRetry,
+    this.disabled = false,
+    this.reason,
   });
 
   /// The keys' prefix: 'ui-contact' for the email (the keys it has always had), 'ui-contact-sms'.
@@ -43,10 +45,17 @@ class _Send {
   final VoidCallback? onSend;
   final VoidCallback? onRetry;
 
+  /// Shown but unusable (0.115.0): no status control, a muted value, the [reason] under the row.
+  final bool disabled;
+  final String? reason;
+
+  /// The reason shown under a disabled row.
+  String get shownReason => disabled ? (reason ?? '') : '';
+
   bool get failed => status == UiSendStatus.failed || status == UiSendStatus.bounced;
 
-  /// The error shown under the row: only when it failed.
-  String get shownError => failed ? (error ?? '') : '';
+  /// The error shown under the row: only when it failed (never while disabled).
+  String get shownError => !disabled && failed ? (error ?? '') : '';
 
   ValueKey<String> key(String part) => ValueKey('$prefix-$part');
 }
@@ -93,6 +102,9 @@ class UiMessengerChannel {
 /// messenger buttons on the same three columns, so its status lines up with the email's; it works
 /// like the email's status ([smsStatus], [smsTickLabel], [smsError], [smsBusy], [onSmsSend],
 /// [onSmsRetry]). In compact it is one more line after the number's, with a message icon.
+/// [smsDisabled] (0.115.0) keeps the SMS row on screen but unusable: no status control, a muted
+/// value, and [smsDisabledReason] as a muted line under it (in the error's place) that is the row's
+/// semantic hint.
 /// Twin of Angular's `ui-contact-channels`.
 class UiContactChannels extends StatelessWidget {
   const UiContactChannels({
@@ -119,7 +131,18 @@ class UiContactChannels extends StatelessWidget {
     this.smsValue,
     this.onSmsSend,
     this.onSmsRetry,
+    this.smsDisabled = false,
+    this.smsDisabledReason,
   });
+
+  /// The SMS row stays visible but can't be used (0.115.0), e.g. a number the app can't text: no
+  /// Send, Retry, tick or spinner whatever [smsStatus] is, the value in the muted text colour, the
+  /// row's semantics `enabled: false`, and [onSmsSend] / [onSmsRetry] are never called. Default false.
+  final bool smsDisabled;
+
+  /// Why the SMS row is disabled ("SMS: Maldives numbers only"): a muted line under the row, where
+  /// the error goes, and the row's semantic hint (its description).
+  final String? smsDisabledReason;
 
   /// Show the SMS row (0.114.0): the server texts the person, like the email. Only with a [phone];
   /// off by default, so existing uses are unchanged.
@@ -221,9 +244,9 @@ class UiContactChannels extends StatelessWidget {
           width: labelWidth,
           child: Text(text, style: labelStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
         );
-    Widget value(String text, {Key key = const ValueKey('ui-contact-value')}) => UiTooltip(
+    Widget value(String text, {Key key = const ValueKey('ui-contact-value'), bool muted = false}) => UiTooltip(
           message: text,
-          child: Text(text, key: key, style: valueStyle, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
+          child: Text(text, key: key, style: muted ? valueStyle.copyWith(color: t.textMuted) : valueStyle, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
         );
     Widget row(List<Widget> children) => ConstrainedBox(
           constraints: const BoxConstraints(minHeight: rowMinHeight),
@@ -232,14 +255,16 @@ class UiContactChannels extends StatelessWidget {
     // A row for a message the server sends: label | value | status, the error under it.
     Widget sendRow(String labelText, Widget valueWidget, _Send c) {
       final error = c.shownError;
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
+      final reason = c.shownReason;
+      return _disabledSemantics(c, Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
         row([
           label(labelText),
           Expanded(child: valueWidget),
+          // Disabled: the cell stays (the status column keeps its width), empty.
           ConstrainedBox(
             key: c.key('status'),
             constraints: const BoxConstraints(minWidth: statusMinWidth),
-            child: Align(alignment: AlignmentDirectional.centerEnd, widthFactor: 1, child: _status(context, c)),
+            child: c.disabled ? const SizedBox.shrink() : Align(alignment: AlignmentDirectional.centerEnd, widthFactor: 1, child: _status(context, c)),
           ),
         ]),
         // 4px under the row (the web's row gap less space1).
@@ -248,14 +273,22 @@ class UiContactChannels extends StatelessWidget {
             padding: EdgeInsetsDirectional.only(start: valueStart),
             child: Text(error, key: c.key('error'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.danger)),
           ),
-      ]);
+        // A disabled row's reason: in the error's place, muted; read as the row's hint.
+        if (reason.isNotEmpty)
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: valueStart),
+            child: ExcludeSemantics(
+              child: Text(reason, key: c.key('reason'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.textMuted)),
+            ),
+          ),
+      ]));
     }
 
     final children = <Widget>[
       if (hasEmail) sendRow(emailText, value(email!), _email(s)),
       if (hasPhone) row([label(numberText), Expanded(child: value(phone!))]),
       if (visible.isNotEmpty) _messengerRow(context, visible, valueStart, compactBottom: showSms),
-      if (showSms) sendRow(smsText, value(smsValue ?? s.contactSmsValue, key: const ValueKey('ui-contact-sms-value')), _sms(s)),
+      if (showSms) sendRow(smsText, value(smsValue ?? s.contactSmsValue, key: const ValueKey('ui-contact-sms-value'), muted: smsDisabled), _sms(s)),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space2, children: children);
   }
@@ -278,9 +311,28 @@ class UiContactChannels extends StatelessWidget {
         sentName: s.contactSmsSent,
         error: smsError,
         busy: smsBusy,
-        onSend: onSmsSend,
-        onRetry: onSmsRetry,
+        // Never called while disabled.
+        onSend: smsDisabled ? null : onSmsSend,
+        onRetry: smsDisabled ? null : onSmsRetry,
+        disabled: smsDisabled,
+        reason: smsDisabledReason,
       );
+
+  /// A disabled row (0.115.0) is a semantics container named by its label ("SMS": in columns the
+  /// label text, in compact [name]), `enabled: false`, its reason as the hint (the web's group with
+  /// aria-label, aria-disabled and aria-describedby). Enabled rows are left as they are.
+  Widget _disabledSemantics(_Send c, Widget child, {String? name}) {
+    if (!c.disabled) return child;
+    final reason = c.shownReason;
+    return Semantics(
+      key: c.key('row'),
+      container: true,
+      enabled: false,
+      label: name,
+      hint: reason.isEmpty ? null : reason,
+      child: child,
+    );
+  }
 
   /// Small icon-only buttons: 28px painted boxes, the first on the value column, 8 apart, never
   /// stretched. Each lays out as its 44px hit area, so neighbouring areas overlap by 8; each button
@@ -376,12 +428,12 @@ class UiContactChannels extends StatelessWidget {
 
     Widget icon(UiIconData data) => ExcludeSemantics(child: UiIcon(data, size: compactIcon, color: t.textMuted));
     // The visible word is gone, so screen readers hear "Email, aisha@example.com".
-    Widget value(String text, String name, Key key) => UiTooltip(
+    Widget value(String text, String name, Key key, {bool muted = false}) => UiTooltip(
           message: text,
           child: Semantics(
             label: '$name, $text',
             excludeSemantics: true,
-            child: Text(text, key: key, style: valueStyle, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
+            child: Text(text, key: key, style: muted ? valueStyle.copyWith(color: t.textMuted) : valueStyle, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
           ),
         );
     Widget line(List<Widget> children) => ConstrainedBox(
@@ -390,23 +442,32 @@ class UiContactChannels extends StatelessWidget {
         );
 
     // A line for a message the server sends: icon, value, the state right after it, the error under it.
-    Widget sendLine(UiIconData iconData, Widget valueWidget, _Send c) {
+    Widget sendLine(UiIconData iconData, Widget valueWidget, _Send c, {String? name}) {
       final error = c.shownError;
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
+      final reason = c.shownReason;
+      return _disabledSemantics(c, Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
         line([
           icon(iconData),
           SizedBox(width: t.space2),
           // Loose: the state sits right after the text and the text only shrinks when it must.
           Flexible(child: valueWidget),
           SizedBox(width: t.space2),
-          KeyedSubtree(key: c.key('status'), child: _compactStatus(context, c)),
+          // Disabled: an empty state slot.
+          KeyedSubtree(key: c.key('status'), child: c.disabled ? const SizedBox.shrink() : _compactStatus(context, c)),
         ]),
         if (error.isNotEmpty)
           Padding(
             padding: EdgeInsetsDirectional.only(start: indent),
             child: Text(error, key: c.key('error'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.danger)),
           ),
-      ]);
+        if (reason.isNotEmpty)
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: indent),
+            child: ExcludeSemantics(
+              child: Text(reason, key: c.key('reason'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.textMuted)),
+            ),
+          ),
+      ]), name: name);
     }
 
     final children = <Widget>[];
@@ -453,7 +514,7 @@ class UiContactChannels extends StatelessWidget {
     }
     if (sms && hasPhone) {
       final text = smsValue ?? s.contactSmsValue;
-      children.add(sendLine(HugeIcons.strokeRoundedMessage01, value(text, smsLabel ?? s.contactSms, const ValueKey('ui-contact-sms-value')), _sms(s)));
+      children.add(sendLine(HugeIcons.strokeRoundedMessage01, value(text, smsLabel ?? s.contactSms, const ValueKey('ui-contact-sms-value'), muted: smsDisabled), _sms(s), name: smsLabel ?? s.contactSms));
     }
     return _SlopRoot(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space2, children: children),
