@@ -58,6 +58,9 @@ class UiStrings {
     this.contactSend = 'Send',
     this.contactRetry = 'Retry',
     this.contactEmailSent = 'Sent',
+    this.contactSms = 'SMS',
+    this.contactSmsValue = 'Text message',
+    this.contactSmsSent = 'Sent',
     this.messengerOpened = 'Opened',
     this.messengerSendNext = 'Send next on {app}',
     this.messengerChannel = 'Channel',
@@ -287,6 +290,9 @@ class UiStrings {
     contactSend: 'ފޮނުވާ',
     contactRetry: 'އަލުން ފޮނުވާ',
     contactEmailSent: 'ފޮނުވިއްޖެ',
+    contactSms: 'އެސްއެމްއެސް',
+    contactSmsValue: 'ޓެކްސްޓް މެސެޖް',
+    contactSmsSent: 'ފޮނުވިއްޖެ',
     messengerOpened: 'ހުޅުވިއްޖެ',
     messengerSendNext: '{app} ގައި ދެން ފޮނުވާ',
     messengerChannel: 'ޗެނަލް',
@@ -594,6 +600,15 @@ class UiStrings {
 
   /// Contact channels: the sent tick's name when no emailTickLabel is given.
   final String contactEmailSent;
+
+  /// Contact channels (0.114.0): the SMS row's label.
+  final String contactSms;
+
+  /// Contact channels: the SMS row's value text (the number itself is on the Number row).
+  final String contactSmsValue;
+
+  /// Contact channels: the SMS tick's name when no smsTickLabel is given.
+  final String contactSmsSent;
 
   /// Messenger button: read after the name when ticked and no tickLabel is given.
   final String messengerOpened;
@@ -1168,6 +1183,9 @@ class UiStrings {
     String? contactSend,
     String? contactRetry,
     String? contactEmailSent,
+    String? contactSms,
+    String? contactSmsValue,
+    String? contactSmsSent,
     String? messengerOpened,
     String? messengerSendNext,
     String? messengerChannel,
@@ -1392,6 +1410,9 @@ class UiStrings {
         contactSend: contactSend ?? this.contactSend,
         contactRetry: contactRetry ?? this.contactRetry,
         contactEmailSent: contactEmailSent ?? this.contactEmailSent,
+        contactSms: contactSms ?? this.contactSms,
+        contactSmsValue: contactSmsValue ?? this.contactSmsValue,
+        contactSmsSent: contactSmsSent ?? this.contactSmsSent,
         messengerOpened: messengerOpened ?? this.messengerOpened,
         messengerSendNext: messengerSendNext ?? this.messengerSendNext,
         messengerChannel: messengerChannel ?? this.messengerChannel,
@@ -1618,6 +1639,9 @@ class UiStrings {
         'contactSend': contactSend,
         'contactRetry': contactRetry,
         'contactEmailSent': contactEmailSent,
+        'contactSms': contactSms,
+        'contactSmsValue': contactSmsValue,
+        'contactSmsSent': contactSmsSent,
         'messengerOpened': messengerOpened,
         'messengerSendNext': messengerSendNext,
         'messengerChannel': messengerChannel,

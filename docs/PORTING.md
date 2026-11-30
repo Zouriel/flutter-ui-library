@@ -1877,3 +1877,18 @@ side has no code change; the version is bumped to keep both libraries on the sam
 - Auto-scroll uses `EdgeDraggingAutoScroller` on the nearest `Scrollable`; Escape cancels via `HardwareKeyboard`;
   announcements use `SemanticsService.sendAnnouncement`. Reduced motion (`!context.uiAnimate`) skips the ghost lift
   scale animation.
+
+## UiContactChannels SMS row (0.114.0)
+
+- `sms`, `smsStatus`, `smsTickLabel`, `smsError`, `smsBusy`, `smsLabel`, `smsValue`, `onSmsSend`, `onSmsRetry` =
+  the web's `[sms]` … `(smsRetry)`. `UiSendStatus` is the shared enum; `UiEmailStatus` stays as a `typedef`, so
+  `UiEmailStatus.sent` and existing switches keep compiling (the web keeps `UiEmailStatus` as a type alias too).
+- The email and SMS status cells are one builder fed a private `_Send` record. The email keeps its old keys
+  (`ui-contact-status`, `-sent`, `-send`, `-retry`, `-busy`, `-error`); the SMS's are `ui-contact-sms-*`, its value
+  `ui-contact-sms-value`.
+- Columns: the web's `.apps` block is 4 + 28 = 32px tall and the next grid row starts 8px under it, while Flutter's
+  messenger row lays out at the full 44px hit height (so nothing changes for cards without SMS). When the SMS row
+  follows, the messenger row becomes a `_SlopBox` 32 tall with its 44px child placed at -4 (`childTop`), so the
+  SMS row starts 8 under the boxes as on the web and the hit areas still reach 8 above and below the boxes
+  (`_SlopBox` takes hits over its whole child, and those bands stay inside the column).
+

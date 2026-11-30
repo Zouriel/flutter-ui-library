@@ -12,9 +12,44 @@ import '../feedback/spinner.dart';
 import '../overlay/tooltip.dart';
 import '../theme/theme.dart';
 
-/// Where an email to the contact stands (the web `'none' | 'skipped' | 'sent' | 'delivered' |
-/// 'failed' | 'bounced'`).
-enum UiEmailStatus { none, skipped, sent, delivered, failed, bounced }
+/// Where a message the server sends the contact (the email, the SMS) stands (the web
+/// `UiSendStatus`: `'none' | 'skipped' | 'sent' | 'delivered' | 'failed' | 'bounced'`).
+/// sent / delivered: a tick; failed / bounced: Retry; none / skipped: Send.
+enum UiSendStatus { none, skipped, sent, delivered, failed, bounced }
+
+/// Where an email to the contact stands: [UiSendStatus] under its older name.
+typedef UiEmailStatus = UiSendStatus;
+
+/// One message the server sends (the email or the SMS): what its status cell shows and reports.
+class _Send {
+  const _Send({
+    required this.prefix,
+    required this.status,
+    required this.tickLabel,
+    required this.sentName,
+    required this.error,
+    required this.busy,
+    required this.onSend,
+    required this.onRetry,
+  });
+
+  /// The keys' prefix: 'ui-contact' for the email (the keys it has always had), 'ui-contact-sms'.
+  final String prefix;
+  final UiSendStatus status;
+  final String? tickLabel;
+  final String sentName;
+  final String? error;
+  final bool busy;
+  final VoidCallback? onSend;
+  final VoidCallback? onRetry;
+
+  bool get failed => status == UiSendStatus.failed || status == UiSendStatus.bounced;
+
+  /// The error shown under the row: only when it failed.
+  String get shownError => failed ? (error ?? '') : '';
+
+  ValueKey<String> key(String part) => ValueKey('$prefix-$part');
+}
 
 /// How a [UiContactChannels] is laid out (the web `layout: 'columns' | 'compact'`).
 enum UiContactLayout {
@@ -52,7 +87,13 @@ class UiMessengerChannel {
 /// keep their full names for screen readers.
 ///
 /// The email row shows only with a non-empty [email], the number and messenger rows only with a
-/// non-empty [phone] (shown as given). Twin of Angular's `ui-contact-channels`.
+/// non-empty [phone] (shown as given).
+///
+/// With [sms] (0.114.0) and a phone, an SMS row (label "SMS", value "Text message") sits under the
+/// messenger buttons on the same three columns, so its status lines up with the email's; it works
+/// like the email's status ([smsStatus], [smsTickLabel], [smsError], [smsBusy], [onSmsSend],
+/// [onSmsRetry]). In compact it is one more line after the number's, with a message icon.
+/// Twin of Angular's `ui-contact-channels`.
 class UiContactChannels extends StatelessWidget {
   const UiContactChannels({
     super.key,
@@ -69,7 +110,39 @@ class UiContactChannels extends StatelessWidget {
     this.onEmailRetry,
     this.onMessengerPressed,
     this.layout = UiContactLayout.columns,
+    this.sms = false,
+    this.smsStatus = UiSendStatus.none,
+    this.smsTickLabel,
+    this.smsError,
+    this.smsBusy = false,
+    this.smsLabel,
+    this.smsValue,
+    this.onSmsSend,
+    this.onSmsRetry,
   });
+
+  /// Show the SMS row (0.114.0): the server texts the person, like the email. Only with a [phone];
+  /// off by default, so existing uses are unchanged.
+  final bool sms;
+  final UiSendStatus smsStatus;
+
+  /// What the SMS tick means ("Texted 4 Nov, 19:03"): its tooltip and name; default
+  /// [UiStrings.contactSmsSent].
+  final String? smsTickLabel;
+
+  /// Shown under the SMS row when it failed or bounced (and describes its Retry button).
+  final String? smsError;
+
+  /// A spinner in the SMS status while the text is on its way.
+  final bool smsBusy;
+
+  /// The SMS row's label; default [UiStrings.contactSms].
+  final String? smsLabel;
+
+  /// The SMS row's value text; default [UiStrings.contactSmsValue] (the number is on the Number row).
+  final String? smsValue;
+  final VoidCallback? onSmsSend;
+  final VoidCallback? onSmsRetry;
 
   /// [UiContactLayout.columns] (default) or [UiContactLayout.compact].
   final UiContactLayout layout;
@@ -135,9 +208,12 @@ class UiContactChannels extends StatelessWidget {
       return w;
     }
 
+    final showSms = sms && hasPhone;
+    final smsText = smsLabel ?? s.contactSms;
     var labelWidth = labelMinWidth;
     if (hasEmail) labelWidth = math.max(labelWidth, measure(emailText).ceilToDouble());
     if (hasPhone) labelWidth = math.max(labelWidth, measure(numberText).ceilToDouble());
+    if (showSms) labelWidth = math.max(labelWidth, measure(smsText).ceilToDouble());
     final valueStart = labelWidth + t.space3;
 
     Widget label(String text) => SizedBox(
@@ -145,49 +221,89 @@ class UiContactChannels extends StatelessWidget {
           width: labelWidth,
           child: Text(text, style: labelStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
         );
-    Widget value(String text) => UiTooltip(
+    Widget value(String text, {Key key = const ValueKey('ui-contact-value')}) => UiTooltip(
           message: text,
-          child: Text(text, key: const ValueKey('ui-contact-value'), style: valueStyle, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
+          child: Text(text, key: key, style: valueStyle, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
         );
     Widget row(List<Widget> children) => ConstrainedBox(
           constraints: const BoxConstraints(minHeight: rowMinHeight),
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, spacing: t.space3, children: children),
         );
-
-    final failed = emailStatus == UiEmailStatus.failed || emailStatus == UiEmailStatus.bounced;
-    final error = emailError ?? '';
-    final children = <Widget>[
-      if (hasEmail)
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
+    // A row for a message the server sends: label | value | status, the error under it.
+    Widget sendRow(String labelText, Widget valueWidget, _Send c) {
+      final error = c.shownError;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
         row([
-          label(emailText),
-          Expanded(child: value(email!)),
+          label(labelText),
+          Expanded(child: valueWidget),
           ConstrainedBox(
-            key: const ValueKey('ui-contact-status'),
+            key: c.key('status'),
             constraints: const BoxConstraints(minWidth: statusMinWidth),
-            child: Align(alignment: AlignmentDirectional.centerEnd, widthFactor: 1, child: _status(context, failed ? error : null)),
+            child: Align(alignment: AlignmentDirectional.centerEnd, widthFactor: 1, child: _status(context, c)),
           ),
         ]),
         // 4px under the row (the web's row gap less space1).
-        if (failed && error.isNotEmpty)
+        if (error.isNotEmpty)
           Padding(
             padding: EdgeInsetsDirectional.only(start: valueStart),
-            child: Text(error, key: const ValueKey('ui-contact-error'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.danger)),
+            child: Text(error, key: c.key('error'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.danger)),
           ),
-        ]),
+      ]);
+    }
+
+    final children = <Widget>[
+      if (hasEmail) sendRow(emailText, value(email!), _email(s)),
       if (hasPhone) row([label(numberText), Expanded(child: value(phone!))]),
-      if (visible.isNotEmpty) _messengerRow(context, visible, valueStart),
+      if (visible.isNotEmpty) _messengerRow(context, visible, valueStart, compactBottom: showSms),
+      if (showSms) sendRow(smsText, value(smsValue ?? s.contactSmsValue, key: const ValueKey('ui-contact-sms-value')), _sms(s)),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space2, children: children);
   }
+
+  _Send _email(UiStrings s) => _Send(
+        prefix: 'ui-contact',
+        status: emailStatus,
+        tickLabel: emailTickLabel,
+        sentName: s.contactEmailSent,
+        error: emailError,
+        busy: emailBusy,
+        onSend: onEmailSend,
+        onRetry: onEmailRetry,
+      );
+
+  _Send _sms(UiStrings s) => _Send(
+        prefix: 'ui-contact-sms',
+        status: smsStatus,
+        tickLabel: smsTickLabel,
+        sentName: s.contactSmsSent,
+        error: smsError,
+        busy: smsBusy,
+        onSend: onSmsSend,
+        onRetry: onSmsRetry,
+      );
 
   /// Small icon-only buttons: 28px painted boxes, the first on the value column, 8 apart, never
   /// stretched. Each lays out as its 44px hit area, so neighbouring areas overlap by 8; each button
   /// takes the half of the overlap nearest to it ([_HitBand]), so a tap inside a painted box always
   /// reaches that button. The boxes sit 4 below the row's top (room for the badges).
-  Widget _messengerRow(BuildContext context, List<UiMessengerChannel> visible, double valueStart) {
+  ///
+  /// With [compactBottom] (a row follows: the SMS row) the row lays out as the web's: 4 + the 28 box,
+  /// so the next row starts 8 under the boxes, while the 44px hit areas still reach 8 above and below
+  /// the boxes ([_SlopBox] takes hits over its whole child, and those bands stay inside this column).
+  Widget _messengerRow(BuildContext context, List<UiMessengerChannel> visible, double valueStart, {bool compactBottom = false}) {
     const hit = UiMessengerBrand.hitSm, box = UiMessengerBrand.heightSm;
     const inset = (hit - box) / 2; // 8: the hit area around the painted box
+    if (compactBottom) {
+      return _SlopBox(
+        height: messengerBadgeRoom + box,
+        childTop: messengerBadgeRoom - inset,
+        child: Padding(
+          key: const ValueKey('ui-contact-messengers'),
+          padding: EdgeInsetsDirectional.only(start: valueStart - inset),
+          child: Align(alignment: AlignmentDirectional.centerStart, child: _buttonStack(visible)),
+        ),
+      );
+    }
     // The hit area leaves 8 above the box; the row wants 4, so it moves up 4 into the gap above. The
     // translation is outermost so hits in that band reach the buttons (a Transform doesn't check its
     // own bounds; a Padding would).
@@ -273,25 +389,29 @@ class UiContactChannels extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: children),
         );
 
-    final failed = emailStatus == UiEmailStatus.failed || emailStatus == UiEmailStatus.bounced;
-    final error = emailError ?? '';
-    final children = <Widget>[];
-    if (hasEmail) {
-      children.add(Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
+    // A line for a message the server sends: icon, value, the state right after it, the error under it.
+    Widget sendLine(UiIconData iconData, Widget valueWidget, _Send c) {
+      final error = c.shownError;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
         line([
-          icon(HugeIcons.strokeRoundedMail01),
+          icon(iconData),
           SizedBox(width: t.space2),
           // Loose: the state sits right after the text and the text only shrinks when it must.
-          Flexible(child: value(email!, emailLabel ?? s.contactEmail, const ValueKey('ui-contact-value'))),
+          Flexible(child: valueWidget),
           SizedBox(width: t.space2),
-          KeyedSubtree(key: const ValueKey('ui-contact-status'), child: _compactStatus(context, failed ? error : null)),
+          KeyedSubtree(key: c.key('status'), child: _compactStatus(context, c)),
         ]),
-        if (failed && error.isNotEmpty)
+        if (error.isNotEmpty)
           Padding(
             padding: EdgeInsetsDirectional.only(start: indent),
-            child: Text(error, key: const ValueKey('ui-contact-error'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.danger)),
+            child: Text(error, key: c.key('error'), style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.35, color: t.danger)),
           ),
-      ]));
+      ]);
+    }
+
+    final children = <Widget>[];
+    if (hasEmail) {
+      children.add(sendLine(HugeIcons.strokeRoundedMail01, value(email!, emailLabel ?? s.contactEmail, const ValueKey('ui-contact-value')), _email(s)));
     }
     if (hasPhone) {
       final numberName = numberLabel ?? s.contactNumber;
@@ -331,69 +451,72 @@ class UiContactChannels extends StatelessWidget {
         ]);
       }));
     }
+    if (sms && hasPhone) {
+      final text = smsValue ?? s.contactSmsValue;
+      children.add(sendLine(HugeIcons.strokeRoundedMessage01, value(text, smsLabel ?? s.contactSms, const ValueKey('ui-contact-sms-value')), _sms(s)));
+    }
     return _SlopRoot(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space2, children: children),
     );
   }
 
-  /// The compact email state, right after the address.
-  Widget _compactStatus(BuildContext context, String? error) {
+  /// The compact state of the email or the SMS, right after its value.
+  Widget _compactStatus(BuildContext context, _Send c) {
     final t = context.ui;
-    final s = context.uiStrings;
-    if (emailBusy) return const UiSpinner(key: ValueKey('ui-contact-busy'));
-    switch (emailStatus) {
-      case UiEmailStatus.sent || UiEmailStatus.delivered:
-        final name = emailTickLabel ?? s.contactEmailSent;
+    if (c.busy) return UiSpinner(key: c.key('busy'));
+    switch (c.status) {
+      case UiSendStatus.sent || UiSendStatus.delivered:
         Widget tick = Semantics(
-          key: const ValueKey('ui-contact-sent'),
+          key: c.key('sent'),
           container: true,
-          label: name,
+          label: c.tickLabel ?? c.sentName,
           child: ExcludeSemantics(child: UiIcon(HugeIcons.strokeRoundedTick02, size: 16, strokeWidth: 2, color: t.success)),
         );
-        if (emailTickLabel != null && emailTickLabel!.isNotEmpty) tick = UiTooltip(message: emailTickLabel!, child: tick);
+        if (c.tickLabel != null && c.tickLabel!.isNotEmpty) tick = UiTooltip(message: c.tickLabel!, child: tick);
         return tick;
-      case UiEmailStatus.failed || UiEmailStatus.bounced:
-      case UiEmailStatus.none || UiEmailStatus.skipped:
+      case UiSendStatus.failed || UiSendStatus.bounced:
+      case UiSendStatus.none || UiSendStatus.skipped:
         // The small button keeps its touch target (48 on phones) but the line stays its painted height.
-        return _SlopBox(height: UiSize.sm.height(t), child: _status(context, error));
+        return _SlopBox(height: UiSize.sm.height(t), child: _status(context, c));
     }
   }
 
-  Widget _status(BuildContext context, String? error) {
+  /// The status of the email or the SMS: a spinner, a tick, Retry (described by the error) or Send.
+  Widget _status(BuildContext context, _Send c) {
     final t = context.ui;
     final s = context.uiStrings;
-    if (emailBusy) return const UiSpinner(key: ValueKey('ui-contact-busy'));
-    switch (emailStatus) {
-      case UiEmailStatus.sent || UiEmailStatus.delivered:
-        final name = emailTickLabel ?? s.contactEmailSent;
+    if (c.busy) return UiSpinner(key: c.key('busy'));
+    switch (c.status) {
+      case UiSendStatus.sent || UiSendStatus.delivered:
         Widget tick = Semantics(
-          key: const ValueKey('ui-contact-sent'),
+          key: c.key('sent'),
           container: true,
-          label: name,
+          label: c.tickLabel ?? c.sentName,
           child: SizedBox(
             width: statusMinWidth,
             height: rowMinHeight,
             child: Center(child: ExcludeSemantics(child: UiIcon(HugeIcons.strokeRoundedTick02, size: 20, strokeWidth: 2, color: t.success))),
           ),
         );
-        if (emailTickLabel != null && emailTickLabel!.isNotEmpty) tick = UiTooltip(message: emailTickLabel!, child: tick);
+        if (c.tickLabel != null && c.tickLabel!.isNotEmpty) tick = UiTooltip(message: c.tickLabel!, child: tick);
         return tick;
-      case UiEmailStatus.failed || UiEmailStatus.bounced:
+      case UiSendStatus.failed || UiSendStatus.bounced:
+        final error = c.shownError;
         return UiButton(
-          key: const ValueKey('ui-contact-retry'),
+          key: c.key('retry'),
           label: s.contactRetry,
           size: UiSize.sm,
           variant: UiButtonVariant.outline,
-          semanticHint: error == null || error.isEmpty ? null : error,
-          onPressed: onEmailRetry,
+          semanticHint: error.isEmpty ? null : error,
+          onPressed: c.onRetry,
         );
-      case UiEmailStatus.none || UiEmailStatus.skipped:
+      case UiSendStatus.none || UiSendStatus.skipped:
         return UiButton(
-          key: const ValueKey('ui-contact-send'),
+          key: c.key('send'),
           label: s.contactSend,
           size: UiSize.sm,
           variant: UiButtonVariant.outline,
-          onPressed: onEmailSend,
+          onPressed: c.onSend,
         );
     }
   }
@@ -436,24 +559,35 @@ class _RenderHitBand extends RenderProxyBox {
 /// areas around their 28px painted boxes (and a small button's 48dp touch target around its 26px
 /// box) without making the line taller. Hits outside its own line reach it through [_SlopRoot].
 class _SlopBox extends SingleChildRenderObjectWidget {
-  const _SlopBox({super.key, this.hSlop = 0, required this.height, required super.child});
+  const _SlopBox({super.key, this.hSlop = 0, required this.height, this.childTop, required super.child});
 
   final double hSlop;
   final double height;
 
+  /// Where the child's top sits in the box; default centred.
+  final double? childTop;
+
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderSlopBox(hSlop, height);
+  RenderObject createRenderObject(BuildContext context) => _RenderSlopBox(hSlop, height, childTop);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSlopBox r) => r
     ..hSlop = hSlop
-    ..maxHeight = height;
+    ..maxHeight = height
+    ..childTop = childTop;
 }
 
 class _RenderSlopBox extends RenderShiftedBox {
-  _RenderSlopBox(this._hSlop, this._maxHeight) : super(null);
+  _RenderSlopBox(this._hSlop, this._maxHeight, this._childTop) : super(null);
 
   double _hSlop, _maxHeight;
+  double? _childTop;
+  set childTop(double? v) {
+    if (v == _childTop) return;
+    _childTop = v;
+    markNeedsLayout();
+  }
+
   set hSlop(double v) {
     if (v == _hSlop) return;
     _hSlop = v;
@@ -501,7 +635,7 @@ class _RenderSlopBox extends RenderShiftedBox {
     c.layout(BoxConstraints(maxWidth: constraints.maxWidth + 2 * _hSlop), parentUsesSize: true);
     final own = _own(c.size);
     size = constraints.constrain(own);
-    (c.parentData! as BoxParentData).offset = Offset(-_hSlop, -(c.size.height - size.height) / 2);
+    (c.parentData! as BoxParentData).offset = Offset(-_hSlop, _childTop ?? -(c.size.height - size.height) / 2);
   }
 
   @override

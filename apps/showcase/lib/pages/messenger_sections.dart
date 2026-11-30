@@ -199,13 +199,150 @@ class _ContactChannelsSectionState extends State<ContactChannelsSection> {
         ApiRow('messengers', 'List<UiMessengerChannel>', 'The buttons under the number, in order.', def: '[]'),
         ApiRow('emailLabel / numberLabel', 'String?', 'Row labels.', def: 'UiStrings.contactEmail / contactNumber'),
         ApiRow('layout', 'UiContactLayout', 'columns (label | value | status) or compact: one line per contact for phone cards, a small icon, the value, its state right after it, the buttons at the end of the number line (under it when they don\'t fit).', def: 'columns'),
+        ApiRow('sms', 'bool', 'Show the SMS row (0.114.0), only with a phone: under the messenger buttons in columns, a line after the number in compact. See "Contact channels: SMS".', def: 'false'),
+        ApiRow('smsStatus', 'UiSendStatus', 'As emailStatus: none / skipped: Send; sent / delivered: tick; failed / bounced: Retry.', def: 'none'),
+        ApiRow('smsTickLabel', 'String?', 'The SMS tick\'s tooltip and name.', def: 'UiStrings.contactSmsSent'),
+        ApiRow('smsError', 'String?', 'Shown under the SMS row with Retry; describes its Retry button.'),
+        ApiRow('smsBusy', 'bool', 'A spinner in the SMS status cell.', def: 'false'),
+        ApiRow('smsLabel / smsValue', 'String?', 'The SMS row label and value text (the number itself is on the Number row).', def: 'UiStrings.contactSms / contactSmsValue'),
       ],
       callbacks: const [
         ApiRow('onEmailSend', 'VoidCallback?', 'Send pressed.'),
         ApiRow('onEmailRetry', 'VoidCallback?', 'Retry pressed.'),
+        ApiRow('onSmsSend', 'VoidCallback?', 'SMS Send pressed.'),
+        ApiRow('onSmsRetry', 'VoidCallback?', 'SMS Retry pressed.'),
         ApiRow('onMessengerPressed', 'ValueChanged<UiMessengerApp>?', 'A messenger button pressed.'),
       ],
-      shapes: 'enum UiContactLayout { columns, compact }\nenum UiEmailStatus { none, skipped, sent, delivered, failed, bounced }\nclass UiMessengerChannel { UiMessengerApp app; bool ticked; String? tickLabel; String? semanticLabel; bool hidden; }',
+      shapes: 'enum UiContactLayout { columns, compact }\nenum UiSendStatus { none, skipped, sent, delivered, failed, bounced }\ntypedef UiEmailStatus = UiSendStatus; // its older name\nclass UiMessengerChannel { UiMessengerApp app; bool ticked; String? tickLabel; String? semanticLabel; bool hidden; }',
+    );
+  }
+}
+
+/// Data page: "Contact channels: SMS" (0.114.0), the SMS row in each state, in both layouts.
+class ContactChannelsSmsSection extends StatefulWidget {
+  const ContactChannelsSmsSection({super.key});
+  @override
+  State<ContactChannelsSmsSection> createState() => _ContactChannelsSmsSectionState();
+}
+
+class _ContactChannelsSmsSectionState extends State<ContactChannelsSmsSection> {
+  bool _busy = false;
+  UiSendStatus _hassan = UiSendStatus.failed;
+  // Ibrahim: Send spins for 2 s, then ticks (a demo that spins forever would never let the page settle).
+  bool _texting = false;
+  UiSendStatus _ibrahim = UiSendStatus.none;
+
+  Future<void> _text() async {
+    setState(() => _texting = true);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted) {
+      setState(() {
+        _texting = false;
+        _ibrahim = UiSendStatus.sent;
+      });
+    }
+  }
+
+  Future<void> _retry() async {
+    setState(() => _busy = true);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _hassan = UiSendStatus.sent;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.ui;
+    const apps = [UiMessengerChannel(app: UiMessengerApp.whatsapp), UiMessengerChannel(app: UiMessengerApp.viber), UiMessengerChannel(app: UiMessengerApp.telegram)];
+    // One guest per state: delivered, failed (Retry works), not sent (Send), and Ibrahim, whose Send shows the spinner.
+    List<UiContactChannels> guests(UiContactLayout layout) => [
+          UiContactChannels(
+            layout: layout,
+            email: 'aisha@example.com',
+            emailStatus: UiSendStatus.sent,
+            emailTickLabel: 'Emailed 4 Nov, 19:02',
+            phone: '+960 777 1234',
+            messengers: apps,
+            sms: true,
+            smsStatus: UiSendStatus.delivered,
+            smsTickLabel: 'Texted 4 Nov, 19:03',
+            onMessengerPressed: (_) {},
+          ),
+          UiContactChannels(
+            layout: layout,
+            email: 'hassan@example.com',
+            emailStatus: UiSendStatus.sent,
+            emailTickLabel: 'Emailed 4 Nov, 19:02',
+            phone: '+44 7700 900123',
+            messengers: const [UiMessengerChannel(app: UiMessengerApp.whatsapp), UiMessengerChannel(app: UiMessengerApp.telegram)],
+            sms: true,
+            smsStatus: _hassan,
+            smsBusy: _busy,
+            smsError: 'The number couldn\'t be reached.',
+            smsTickLabel: 'Texted just now',
+            onSmsRetry: _retry,
+            onMessengerPressed: (_) {},
+          ),
+          UiContactChannels(
+            layout: layout,
+            email: 'mariyam@example.com',
+            phone: '+960 999 4321',
+            messengers: apps,
+            sms: true,
+            onEmailSend: () {},
+            onSmsSend: () {},
+            onMessengerPressed: (_) {},
+          ),
+          UiContactChannels(
+            layout: layout,
+            email: 'ibrahim@example.com',
+            emailStatus: UiSendStatus.delivered,
+            phone: '+960 788 0011',
+            messengers: apps,
+            sms: true,
+            smsStatus: _ibrahim,
+            smsBusy: _texting,
+            smsTickLabel: 'Texted just now',
+            onSmsSend: _text,
+            onMessengerPressed: (_) {},
+          ),
+        ];
+    return DocSection(
+      name: 'Contact channels: SMS',
+      widget: 'UiContactChannels',
+      summary:
+          'With sms: true (0.114.0) and a phone, an SMS row for a text the server sends, like the email: label "SMS", value "Text message" (smsLabel, smsValue; the number itself is on the Number row). In columns it sits under the messenger buttons, 8 below them, on the same label | value | status columns, so its status lines up with the email\'s; in compact it is one more line after the number\'s, with a message icon. Its status works exactly like the email\'s: a tick when sent or delivered (smsTickLabel its tooltip and name), Retry with smsError under the row when it failed or bounced, Send otherwise, a spinner while smsBusy; presses go to onSmsSend and onSmsRetry. Off by default. Retry on Hassan, or Send on Ibrahim, shows the spinner for two seconds and then the tick.',
+      demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space3, children: [
+        UiText('layout: columns', variant: UiTextVariant.caption),
+        for (final g in guests(UiContactLayout.columns)) UiCard(child: g),
+        UiText('layout: compact, in a phone-width card', variant: UiTextVariant.caption),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 358),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space2, children: [
+              for (final g in guests(UiContactLayout.compact)) UiCard(child: g),
+            ]),
+          ),
+        ),
+      ]),
+      code: '''UiContactChannels(
+  email: guest.email,
+  emailStatus: guest.emailStatus,
+  phone: guest.phone,
+  messengers: channels,
+  sms: true,
+  smsStatus: guest.smsStatus,         // UiSendStatus
+  smsTickLabel: guest.textedAt,       // 'Texted 4 Nov, 19:03'
+  smsError: guest.smsError,
+  smsBusy: texting,
+  onSmsSend: text,
+  onSmsRetry: text,
+)''',
     );
   }
 }

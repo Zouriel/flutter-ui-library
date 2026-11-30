@@ -524,6 +524,7 @@ class _DataPageState extends State<DataPage> {
         ),
         ...navdataDataSections(),
         const ContactChannelsSection(),
+        const ContactChannelsSmsSection(),
         const TableCellSection(),
       ],
     );
