@@ -16,7 +16,8 @@ void main() {
   testWidgets('contact channels SMS: every state in both layouts; Retry and Send show a spinner, then the tick', (tester) async {
     await _pump(tester, const ContactChannelsSmsSection());
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('ui-contact-sms-value')), findsNWidgets(8));
+    // 8 guests in four states, plus Sarah's disabled row (0.115.0) in each layout.
+    expect(find.byKey(const ValueKey('ui-contact-sms-value')), findsNWidgets(10));
     expect(find.byKey(const ValueKey('ui-contact-sms-sent')), findsNWidgets(2));
     expect(find.byKey(const ValueKey('ui-contact-sms-retry')), findsNWidgets(2));
     expect(find.byKey(const ValueKey('ui-contact-sms-send')), findsNWidgets(4));

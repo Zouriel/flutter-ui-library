@@ -1892,3 +1892,15 @@ side has no code change; the version is bumped to keep both libraries on the sam
   SMS row starts 8 under the boxes as on the web and the hit areas still reach 8 above and below the boxes
   (`_SlopBox` takes hits over its whole child, and those bands stay inside the column).
 
+## UiContactChannels disabled SMS row (0.115.0)
+
+- `smsDisabled`, `smsDisabledReason` = the web's `[smsDisabled]`, `[smsDisabledReason]`. They ride on the private
+  `_Send` record (`disabled`, `reason`), so the email row is untouched; `shownError` is empty while disabled.
+- No `aria-describedby` in Flutter: the row is a `Semantics(container: true, enabled: false, hint: reason)` keyed
+  `ui-contact-sms-row`, and the reason text (`ui-contact-sms-reason`) is wrapped in `ExcludeSemantics` so it is read
+  once, as the hint. The web's group carries `aria-label="SMS"`: in columns the container takes "SMS" from the label
+  text (the value's `UiTooltip` is its own node); in compact it gets `label: smsLabel ?? contactSms` explicitly.
+- The status cell keeps its 44 minimum width in columns (an empty `SizedBox.shrink()` inside the `ConstrainedBox`),
+  so the row sits where a ticked row sits. An enabled Send row in columns is taller than 32 (the small button's 48
+  touch target), as before; the disabled row matches the 32-tall ticked row, which is the web's row height.
+- `onSmsSend` / `onSmsRetry` are passed as null while disabled, on top of the buttons not being built.

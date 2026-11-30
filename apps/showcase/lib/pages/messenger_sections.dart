@@ -205,12 +205,14 @@ class _ContactChannelsSectionState extends State<ContactChannelsSection> {
         ApiRow('smsError', 'String?', 'Shown under the SMS row with Retry; describes its Retry button.'),
         ApiRow('smsBusy', 'bool', 'A spinner in the SMS status cell.', def: 'false'),
         ApiRow('smsLabel / smsValue', 'String?', 'The SMS row label and value text (the number itself is on the Number row).', def: 'UiStrings.contactSms / contactSmsValue'),
+        ApiRow('smsDisabled', 'bool', 'The SMS row stays visible but unusable (0.115.0): no Send, Retry, tick or spinner whatever smsStatus is, the value muted, semantics enabled: false; onSmsSend / onSmsRetry are never called. Same columns, so nothing shifts.', def: 'false'),
+        ApiRow('smsDisabledReason', 'String?', 'Why it is disabled ("SMS: Maldives numbers only"): a muted line under the row, where the error goes, and the row\'s semantic hint.'),
       ],
       callbacks: const [
         ApiRow('onEmailSend', 'VoidCallback?', 'Send pressed.'),
         ApiRow('onEmailRetry', 'VoidCallback?', 'Retry pressed.'),
-        ApiRow('onSmsSend', 'VoidCallback?', 'SMS Send pressed.'),
-        ApiRow('onSmsRetry', 'VoidCallback?', 'SMS Retry pressed.'),
+        ApiRow('onSmsSend', 'VoidCallback?', 'SMS Send pressed (never while smsDisabled).'),
+        ApiRow('onSmsRetry', 'VoidCallback?', 'SMS Retry pressed (never while smsDisabled).'),
         ApiRow('onMessengerPressed', 'ValueChanged<UiMessengerApp>?', 'A messenger button pressed.'),
       ],
       shapes: 'enum UiContactLayout { columns, compact }\nenum UiSendStatus { none, skipped, sent, delivered, failed, bounced }\ntypedef UiEmailStatus = UiSendStatus; // its older name\nclass UiMessengerChannel { UiMessengerApp app; bool ticked; String? tickLabel; String? semanticLabel; bool hidden; }',
@@ -310,12 +312,26 @@ class _ContactChannelsSmsSectionState extends State<ContactChannelsSmsSection> {
             onSmsSend: _text,
             onMessengerPressed: (_) {},
           ),
+          // Sarah (0.115.0): a UK number the app can't text, so the row is disabled with the reason.
+          UiContactChannels(
+            layout: layout,
+            email: 'sarah@example.com',
+            emailStatus: UiSendStatus.sent,
+            emailTickLabel: 'Emailed 4 Nov, 19:02',
+            phone: '+44 7700 900456',
+            messengers: const [UiMessengerChannel(app: UiMessengerApp.whatsapp), UiMessengerChannel(app: UiMessengerApp.telegram)],
+            sms: true,
+            smsDisabled: true,
+            smsDisabledReason: 'SMS: Maldives numbers only',
+            onSmsSend: () {},
+            onMessengerPressed: (_) {},
+          ),
         ];
     return DocSection(
       name: 'Contact channels: SMS',
       widget: 'UiContactChannels',
       summary:
-          'With sms: true (0.114.0) and a phone, an SMS row for a text the server sends, like the email: label "SMS", value "Text message" (smsLabel, smsValue; the number itself is on the Number row). In columns it sits under the messenger buttons, 8 below them, on the same label | value | status columns, so its status lines up with the email\'s; in compact it is one more line after the number\'s, with a message icon. Its status works exactly like the email\'s: a tick when sent or delivered (smsTickLabel its tooltip and name), Retry with smsError under the row when it failed or bounced, Send otherwise, a spinner while smsBusy; presses go to onSmsSend and onSmsRetry. Off by default. Retry on Hassan, or Send on Ibrahim, shows the spinner for two seconds and then the tick.',
+          'With sms: true (0.114.0) and a phone, an SMS row for a text the server sends, like the email: label "SMS", value "Text message" (smsLabel, smsValue; the number itself is on the Number row). In columns it sits under the messenger buttons, 8 below them, on the same label | value | status columns, so its status lines up with the email\'s; in compact it is one more line after the number\'s, with a message icon. Its status works exactly like the email\'s: a tick when sent or delivered (smsTickLabel its tooltip and name), Retry with smsError under the row when it failed or bounced, Send otherwise, a spinner while smsBusy; presses go to onSmsSend and onSmsRetry. Off by default. Retry on Hassan, or Send on Ibrahim, shows the spinner for two seconds and then the tick. smsDisabled (0.115.0, Sarah) keeps the row on screen but unusable, for a number the app can\'t text: no Send, Retry, tick or spinner, the value muted, semantics enabled: false, and smsDisabledReason as a muted line under the row (in the error\'s place) that is its hint; the row keeps its columns.',
       demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space3, children: [
         UiText('layout: columns', variant: UiTextVariant.caption),
         for (final g in guests(UiContactLayout.columns)) UiCard(child: g),
@@ -342,6 +358,9 @@ class _ContactChannelsSmsSectionState extends State<ContactChannelsSmsSection> {
   smsBusy: texting,
   onSmsSend: text,
   onSmsRetry: text,
+  // A number the app can't text (0.115.0):
+  smsDisabled: !guest.canText,
+  smsDisabledReason: 'SMS: Maldives numbers only',
 )''',
     );
   }
