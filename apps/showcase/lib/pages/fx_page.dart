@@ -378,7 +378,7 @@ class _FxPageState extends State<FxPage> {
         DocSection(
           name: 'Liquid backdrop',
           widget: 'UiLiquidBackdrop',
-          summary: 'The liquid themes\' backdrop: a slow, flowing satin surface for glass panels to float over. Blurred pools of the theme\'s second and accent colours drift over its main colour, and a soft sheen of the glass highlight slides across. Decorative (no touches, hidden from screen readers); it fills the space it is given. Only position, scale and opacity move, at full motion only: under reduced motion or with animations off it stands still. It paints from the liquid tokens, which the liquid themes and Navy set; elsewhere it pools the secondary and primary colours.',
+          summary: 'The liquid themes\' backdrop: a slow, flowing satin surface for glass panels to float over. Blurred pools of the theme\'s second and accent colours drift over its main colour, and a soft sheen of the glass highlight slides across. Decorative (no touches, hidden from screen readers); it fills the space it is given. Only position, scale and opacity move, at full motion only: under reduced motion, with animations off or with still: true it stands still. It paints from the liquid tokens, which the liquid themes and Navy set; elsewhere it pools the secondary and primary colours.',
           demo: DocGrid(minWidth: 200, minColumns: 1, children: [
             for (final th in const [UiThemeName.glacier, UiThemeName.ruggedDark, UiThemeName.cocoa, UiThemeName.violetDark, UiThemeName.navy])
               UiThemeScope(
@@ -407,6 +407,7 @@ class _FxPageState extends State<FxPage> {
           code: 'Stack(children: [\n  const Positioned.fill(child: UiLiquidBackdrop()),\n  UiCard(glass: true, child: content),\n])',
           api: const [
             ApiRow('opacity', 'double', 'Opacity of the whole backdrop, 0-1.', def: '1'),
+            ApiRow('still', 'bool', 'Draws the at-rest picture and never animates: no ticker runs and nothing repaints per frame (0.116.0). Use it on phones, where the drift\'s full-screen blurs every frame make glass over it laggy.', def: 'false'),
             ApiRow('liquidMain / liquidSecond / liquidAccent', 'UiTokens', 'The ground and the two pooled colours (the liquid themes and Navy set them).'),
             ApiRow('liquidSecondStrength / liquidAccentStrength', 'UiTokens', 'How strongly each colour pools, 0-1.'),
           ],

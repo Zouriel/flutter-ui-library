@@ -16,12 +16,17 @@ import 'motion.dart';
 /// [UiTokens.liquidSecond], [UiTokens.liquidAccent] and their strengths (set by the liquid themes and
 /// Navy); in other themes it pools the secondary and primary colours over the background, as on the
 /// web. Only position, scale and opacity move, and only at full motion; under reduced motion or with
-/// the library's animations off it stands still, a still gradient.
+/// the library's animations off or with [still] it stands still, a still gradient.
 class UiLiquidBackdrop extends StatefulWidget {
-  const UiLiquidBackdrop({super.key, this.opacity = 1});
+  const UiLiquidBackdrop({super.key, this.opacity = 1, this.still = false});
 
   /// Opacity of the whole backdrop, 0-1.
   final double opacity;
+
+  /// Draws the at-rest picture and never animates: no ticker runs and nothing repaints every frame,
+  /// whatever the motion setting. Use it on phones, where the drift's full-screen blurs on every frame
+  /// make a screen over it laggy. Default false.
+  final bool still;
 
   @override
   State<UiLiquidBackdrop> createState() => _UiLiquidBackdropState();
@@ -35,12 +40,18 @@ class _UiLiquidBackdropState extends State<UiLiquidBackdrop> with SingleTickerPr
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _moving = uiFxMotion(context) == UiFxMotion.full;
+    _moving = !widget.still && uiFxMotion(context) == UiFxMotion.full;
     if (_moving && !_ticker.isActive) _ticker.start();
     if (!_moving && _ticker.isActive) {
       _ticker.stop();
       _time.value = 0;
     }
+  }
+
+  @override
+  void didUpdateWidget(UiLiquidBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.still != widget.still) didChangeDependencies();
   }
 
   @override

@@ -83,6 +83,34 @@ void main() {
     });
   }
 
+  testWidgets('still: the rest picture at full motion, no ticker, no frames', (tester) async {
+    await tester.pumpWidget(const UiApp(theme: UiThemeName.rugged, home: SizedBox(width: 200, height: 200, child: UiLiquidBackdrop(still: true))));
+    await tester.pump(const Duration(seconds: 2));
+    expect(painter(tester).moving, isFalse);
+    expect(painter(tester).time.value, 0);
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('still can be switched on and off while mounted', (tester) async {
+    late StateSetter set;
+    var still = false;
+    await tester.pumpWidget(UiApp(theme: UiThemeName.rugged, home: StatefulBuilder(builder: (c, s) {
+      set = s;
+      return SizedBox(width: 200, height: 200, child: UiLiquidBackdrop(still: still));
+    })));
+    await tester.pump(const Duration(seconds: 1));
+    expect(painter(tester).moving, isTrue);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    set(() => still = true);
+    await tester.pump();
+    expect(painter(tester).moving, isFalse);
+    expect(tester.binding.transientCallbackCount, 0);
+    set(() => still = false);
+    await tester.pump();
+    expect(painter(tester).moving, isTrue);
+  });
+
   testWidgets('golden: the backdrop under a glass card in liquid themes and Navy', (tester) async {
     await expectThemedGolden(
       tester,
