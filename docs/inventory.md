@@ -1910,6 +1910,13 @@ Full-size screens side by side that a horizontal drag moves between (a chat with
 - Inputs: `index` (model; Flutter `index` + `onIndexChanged`); `leadingEdgeExclusion` = 24; `edgeWidth` = 24; per screen `label`, `edgeSwipeOnly`
 - [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
 
+### UiScrollStory (component, `ui-scroll-story` / `[uiStoryStep]`) (0.131)
+File: `layout/src/scroll-story.ts`  
+Words that scroll past a visual that stays put; reports the position between panels.  
+- Inputs: `step` (model; Flutter `step` + `onStepChanged`); `visualSide` (Flutter `visualAtStart`)
+- Outputs: `progress` (Flutter `onProgress`)
+- [x] Flutter port  - [x] widget tests  - [ ] golden/visual check  - [x] showcase
+
 ### UiRowActions (component, `ui-row-actions`) (0.34)
 File: `table/src/table.ts`  
 `ui-row-actions` — a row's buttons space-2 apart at the end, wrapping when narrow.  

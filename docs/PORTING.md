@@ -1904,3 +1904,13 @@ side has no code change; the version is bumped to keep both libraries on the sam
   so the row sits where a ticked row sits. An enabled Send row in columns is taller than 32 (the small button's 48
   touch target), as before; the disabled row matches the 32-tall ticked row, which is the web's row height.
 - `onSmsSend` / `onSmsRetry` are passed as null while disabled, on top of the buttons not being built.
+
+## UiScrollStory (0.131.0)
+
+- The version jumps from 0.116.0 to match the web; the web's 0.117 to 0.130 theme and site work is still owed here.
+- `position: sticky` has no counterpart in a box layout, so the words take their own height in a `Column` and the
+  visual lies over them in a `Flow` that repaints with the scroll position: no rebuild on scroll, and taps land where
+  it is drawn. When narrow the column keeps an empty box of the visual's height after the lead.
+- CSS variables are parameters: `pinTop`, `visualFraction` (.56), `breakpoint` (960). The view is the scroll view's own
+  height, so there is no `--ui-scroll-story-view`.
+- The web marks the step being read with `data-active`; here `onStepChanged` says which it is.

@@ -270,6 +270,11 @@ from there (a hold button's tap confirm, `showUiConfirm`, `showUiModal`, `showUi
 palette) now use the app's navigator through `UiNavigatorScope` (`uiNavigatorOf(context)`), the given
 `navigatorKey` or the app's own. Angular has no navigator, so nothing changed there.
 
+**Scroll story (0.131.0):** `UiScrollStory(lead:, visual:, steps: [...], onProgress:, step:, onStepChanged:)`
+inside a vertical scroll view scrolls words past a visual that stays put: side by side from 960 wide
+(`visualAtStart` swaps them), the visual pinned to the top with the steps under it when narrow. `onProgress`
+is the position between panels (0 the lead, 1 the first step, 1.5 halfway to the second).
+
 **Map search area, swipe screens, SOS button (0.44.0):** `UiMap(area: UiMapArea(center:,
 radiusMeters:, tone:, editable: true, minMeters:, maxMeters:), onAreaChanging:, onAreaChanged:,
 areaLabel:)` draws a search area in true metres (it scales with the zoom) under the routes and

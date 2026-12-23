@@ -29,6 +29,8 @@ class LayoutPage extends StatefulWidget {
 }
 
 class _LayoutPageState extends State<LayoutPage> {
+  static const _storyNames = ['Ordered', 'Packed', 'On the boat', 'Delivered'];
+  int _storyStep = 0;
   double _minCol = 100;
   bool _sectionsOpen = true;
   double _split = 40;
@@ -545,6 +547,62 @@ class _LayoutPageState extends State<LayoutPage> {
             ApiRow('leadingEdgeExclusion', 'double', 'On the first screen, how far from the leading edge drags are left to the app (a drawer).', def: '24'),
             ApiRow('edgeWidth', 'double', 'The back-swipe strip of an edgeSwipeOnly screen.', def: '24'),
             ApiRow('uiSwipeScreensFlingVelocity', 'double', 'A release faster than this (px/s) moves one screen that way.', def: '400'),
+          ],
+        ),
+        DocSection(
+          name: 'Scroll story',
+          widget: 'UiScrollStory',
+          summary: 'Words that scroll past a visual that stays put (0.131.0), so one picture can change as the reader moves through what is said about it: a phone on a product page. From 60rem wide the two share the width; below that the visual pins to the top and the steps pass in the space under it. Nothing moves by itself. Scroll inside the panel.',
+          demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space3, children: [
+            UiSegmented<int>(
+              label: 'Step',
+              size: UiSize.sm,
+              options: [for (final (i, n) in _storyNames.indexed) UiSegmentedOption(value: i, label: n)],
+              value: _storyStep,
+              onChanged: (v) => setState(() => _storyStep = v),
+            ),
+            SizedBox(
+              height: 480,
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: Border.all(color: t.border), borderRadius: BorderRadius.circular(t.radius)),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: t.space4),
+                  child: UiScrollStory(
+                    breakpoint: 600,
+                    step: _storyStep,
+                    onStepChanged: (i) => setState(() => _storyStep = i),
+                    lead: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      UiText('One order, start to finish', variant: UiTextVariant.h2),
+                      UiText('The panel beside this stays while the words move.'),
+                    ]),
+                    visual: DecoratedBox(
+                      decoration: BoxDecoration(color: t.surfaceRaised, border: Border.all(color: t.border), borderRadius: BorderRadius.circular(t.radius)),
+                      child: Center(child: UiText(_storyNames[_storyStep], variant: UiTextVariant.h3)),
+                    ),
+                    steps: const [
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [UiText('Packed', variant: UiTextVariant.h3), UiText('The shop puts the order together.')]),
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [UiText('On the boat', variant: UiTextVariant.h3), UiText('It leaves with the morning ferry.')]),
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [UiText('Delivered', variant: UiTextVariant.h3), UiText('Someone signs for it at the door.')]),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ]),
+          code: '''UiScrollStory(
+  lead: headline,
+  visual: UiDeviceFrame(child: screen),
+  steps: [packed, onTheBoat, delivered],
+  onProgress: (at) => drive(at),
+)''',
+          api: const [
+            ApiRow('lead / visual / steps', 'Widget / Widget / List<Widget>', 'The opening panel, what stays in view, and the panels of words after it.'),
+            ApiRow('onProgress', 'ValueChanged<double>?', 'The position between panels: 0 on the lead, 1 on the first step, 1.5 halfway to the second.'),
+            ApiRow('step / onStepChanged', 'int / ValueChanged<int>?', 'The panel being read; a new value scrolls there (at once under reduced motion).', def: '0'),
+            ApiRow('visualAtStart', 'bool', 'The visual on the leading side when the two share the width.', def: 'false'),
+            ApiRow('pinTop', 'double', 'Room for a bar over the top of the scroll view.', def: '0'),
+            ApiRow('visualFraction', 'double', 'How much of the scroll view the pinned visual takes when narrow.', def: '.56'),
+            ApiRow('breakpoint', 'double', 'The width from which the two sit side by side.', def: '960'),
           ],
         ),
       ],
