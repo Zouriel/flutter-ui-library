@@ -63,6 +63,16 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('a long list of swatches wraps inside a narrow card', (tester) async {
+      final many = [for (var i = 0; i < 20; i++) '#0000${(i + 16).toRadixString(16)}'];
+      await pumpUi(tester, SizedBox(width: 220, child: UiColorPicker(value: '#1b3d59', swatches: many, onChanged: (_) {})));
+      expect(tester.takeException(), isNull);
+      final right = tester.getTopLeft(find.byType(UiColorPicker)).dx + 220;
+      for (final hex in many) {
+        expect(tester.getRect(find.bySemanticsLabel(hex)).right, lessThanOrEqualTo(right), reason: hex);
+      }
+    });
+
     testWidgets('the well opens a hue / saturation panel that changes the colour', (tester) async {
       final handle = tester.ensureSemantics();
       String? last;
