@@ -163,14 +163,14 @@ void main() {
   });
 
   testWidgets('a corner handle resizes with the opposite corner fixed; Shift keeps proportions', (tester) async {
-    await pumpUi(tester, const _Stage(box: UiBox(x: 100, y: 100, w: 80, h: 40)));
-    final se = tester.getCenter(find.byKey(const Key('ui-transform-se')));
-    expect(se, const Offset(180, 140));
+    await pumpUi(tester, const _Stage(box: UiBox(x: 100, y: 100, w: 120, h: 60)));
+    final se = tester.getCenter(find.byKey(const Key('ui-transform-se-dot')));
+    expect(se, const Offset(220, 160));
     var g = await tester.startGesture(se);
     await g.moveBy(const Offset(10, 10));
     await g.moveBy(const Offset(10, 0));
     await g.up();
-    expect(_stage(tester).ends.last, const UiBox(x: 100, y: 100, w: 100, h: 50));
+    expect(_stage(tester).ends.last, const UiBox(x: 100, y: 100, w: 140, h: 70));
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     g = await tester.startGesture(se);
@@ -244,14 +244,14 @@ void main() {
 
   testWidgets('touch: 48dp handles, edge handles only where they fit; semantics actions', (tester) async {
     final handle = tester.ensureSemantics();
-    await pumpUi(tester, const _Stage(box: UiBox(x: 100, y: 100, w: 200, h: 60)));
+    await pumpUi(tester, const _Stage(box: UiBox(x: 100, y: 100, w: 120, h: 60)));
     expect(tester.getSize(find.byKey(const Key('ui-transform-nw'))), const Size(48, 48));
     expect(tester.getSize(find.byKey(const Key('ui-transform-rotate'))), const Size(48, 48));
-    // 200 wide fits the top and bottom handles; 60 tall doesn't fit the side ones.
+    // 120 wide fits the top and bottom handles; 60 tall doesn't fit the side ones.
     expect(find.byKey(const Key('ui-transform-n')), findsOneWidget);
     expect(find.byKey(const Key('ui-transform-e')), findsNothing);
     final node = tester.getSemantics(find.bySemanticsLabel('Card'));
-    expect(node.value, '100, 100, 200 by 60');
+    expect(node.value, '100, 100, 120 by 60');
     tester.semantics.customAction(find.semantics.byLabel('Card'), const CustomSemanticsAction(label: 'Move right'));
     expect(_stage(tester).ends.last.x, 101);
     handle.dispose();

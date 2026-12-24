@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../core/interactive.dart';
 import '../theme/theme.dart';
+import 'handles.dart';
 
 /// A box in stage units, rotated about its centre by [rotate] degrees.
 @immutable
@@ -43,15 +44,6 @@ class UiTransformTap {
   final PointerDeviceKind kind;
 }
 
-/// Which edges a resize handle drags: -1 left/top, 1 right/bottom, 0 untouched.
-enum _Handle {
-  nw(-1, -1), n(0, -1), ne(1, -1), e(1, 0), se(1, 1), s(0, 1), sw(-1, 1), w(-1, 0);
-
-  const _Handle(this.sx, this.sy);
-  final int sx, sy;
-  bool get corner => sx != 0 && sy != 0;
-}
-
 /// The four resize cursors, by the direction they point: 0, 45, 90 and 135 degrees on screen (y down).
 const _resizeCursors = [
   SystemMouseCursors.resizeLeftRight,
@@ -71,8 +63,13 @@ MouseCursor uiResizeCursor(int sx, int sy, double rotate) {
 /// `ui-transform-box`: selection handles for an element on a design stage. Drag the body to move,
 /// a handle to resize, the top knob to rotate. Put it in the stage's [Stack]: it lays itself out
 /// from [box] (stage units) times [scale] (layout pixels per unit). Pointer movement is measured in
-/// the stage's own coordinates, so a stage that is itself scaled (a zoomed canvas) needs no extra
-/// setting (the web `pointerScale`).
+/// the stage's own coordinates, so dragging works on a stage that is itself scaled (a zoomed canvas).
+///
+/// Everything it draws keeps its size on screen (0.132.0) whatever scale the stage is drawn at, as long as
+/// [pointerScale] says what that scale is. A box small on screen drops its edge handles, then its
+/// corner handles move outside it, so the object stays visible; and a finger's worth of it (24px for a mouse), centred, always
+/// moves it, reaching past the box when the box is smaller than that. The line is a hairline in a softer primary, on a faint halo;
+/// [lineColor] and [lineWidth] change it.
 ///
 /// It never changes [box]: it reports [onTransform] on every move and [onTransformEnd] once on
 /// release, so the host decides what a change means (live preview or an undo step). Resizing
@@ -87,8 +84,7 @@ MouseCursor uiResizeCursor(int sx, int sy, double rotate) {
 /// grows or shrinks toward the point between them, proportions kept, and moves with them. A second
 /// finger landing anywhere while one drags the box turns the drag into a pinch; a host that sees two
 /// fingers land beside a small element can start one with [UiTransformBoxState.startPinch]. A pinch
-/// reports as a resize. Edge handles hide when the box is too small on screen to fit them between
-/// the corners.
+/// reports as a resize.
 ///
 /// Cursors: each resize handle's cursor points the way it drags on screen, so it turns with the box;
 /// the knob shows grab, and grabbing while turning (Flutter has no custom cursor images, where the web
@@ -99,6 +95,9 @@ class UiTransformBox extends StatefulWidget {
     super.key,
     required this.box,
     this.scale = 1,
+    this.pointerScale,
+    this.lineColor,
+    this.lineWidth = 1,
     this.resizable = true,
     this.rotatable = true,
     this.lockAspect = false,
@@ -118,6 +117,14 @@ class UiTransformBox extends StatefulWidget {
 
   /// Layout pixels per stage unit.
   final double scale;
+
+  /// Screen pixels per stage unit, when the stage is itself drawn scaled ([scale] times every transform above it): the
+  /// handles are sized from it. Defaults to [scale]. (0.132.0)
+  final double? pointerScale;
+
+  /// The outline (0.132.0): a colour, a soft primary when null, and its width in screen px.
+  final Color? lineColor;
+  final double lineWidth;
   final bool resizable;
   final bool rotatable;
 
@@ -157,7 +164,7 @@ class UiTransformBox extends StatefulWidget {
 class _DragState {
   _DragState({required this.mode, required this.handle, required this.pointer, required this.kind, required this.start, required this.origin, required this.startAngle});
   final UiTransformMode mode;
-  final _Handle? handle;
+  final UiHandle? handle;
   final int pointer;
   final PointerDeviceKind kind;
 
@@ -216,6 +223,18 @@ class UiTransformBoxState extends State<UiTransformBox> {
 
   double get _px => widget.scale == 0 ? 1 : widget.scale;
 
+  /// Layout pixels per screen pixel.
+  double get _k {
+    final on = widget.pointerScale ?? widget.scale;
+    return on <= 0 ? 1 : _px / on;
+  }
+
+  /// The handles there when a resize began: none goes, or comes, under the pointer.
+  Set<UiHandle>? _heldHandles;
+
+  UiHandleLayout _layout(bool touch, {bool all = false}) =>
+      uiHandleLayout(widget.box.w * _px / _k, widget.box.h * _px / _k, touch: touch, cornersOnly: widget.cornersOnly, allEdges: all);
+
   void _route() {
     if (_routed) return;
     _routed = true;
@@ -230,7 +249,7 @@ class UiTransformBoxState extends State<UiTransformBox> {
 
   // ----- pointer ---------------------------------------------------------------------------------
 
-  void _down(PointerDownEvent e, UiTransformMode mode, [_Handle? handle]) {
+  void _down(PointerDownEvent e, UiTransformMode mode, [UiHandle? handle]) {
     if (widget.disabled) return;
     final d = _drag;
     if (d != null) {
@@ -254,6 +273,10 @@ class UiTransformBoxState extends State<UiTransformBox> {
       origin: origin,
       startAngle: math.atan2(at.dy - centre.dy, at.dx - centre.dx),
     )..latest = e.position;
+    if (mode == UiTransformMode.resize) {
+      final shown = {for (final p in _layout(uiTouchPlatform(context)).handles) p.handle};
+      setState(() => _heldHandles = shown);
+    }
     _route();
     if (e.kind != PointerDeviceKind.touch) {
       _holdCursor(switch (mode) {
@@ -331,7 +354,7 @@ class UiTransformBoxState extends State<UiTransformBox> {
     if (!d.moved) {
       // A finger wobbles: don't let a tap become a one-pixel move.
       final slop = d.kind == PointerDeviceKind.touch ? 6.0 : 1.0;
-      if ((at - d.start).distance < slop) return;
+      if ((at - d.start).distance < slop * _k) return;
       d.moved = true;
     }
     final keys = HardwareKeyboard.instance;
@@ -365,6 +388,7 @@ class UiTransformBoxState extends State<UiTransformBox> {
 
   void _end(_DragState d, Offset global, {required bool cancelled}) {
     _drag = null;
+    if (_heldHandles != null) setState(() => _heldHandles = null);
     _unroute();
     _releaseCursor();
     if (d.moved && d.last != d.origin) {
@@ -390,6 +414,7 @@ class UiTransformBoxState extends State<UiTransformBox> {
     // A drag that already moved has told the host it started; the pinch carries on from it.
     final carried = _drag?.moved ?? false;
     _drag = null;
+    if (_heldHandles != null) setState(() => _heldHandles = null);
     _releaseCursor();
     final la = _local(a), lb = _local(b);
     _pinch = _PinchState(
@@ -501,18 +526,21 @@ class UiTransformBoxState extends State<UiTransformBox> {
     final touch = uiTouchPlatform(context);
     final b = widget.box;
     final w = b.w * _px, h = b.h * _px;
-    // Room around the box for handles and the knob, inside this widget so they can be hit.
-    final m = touch ? 72.0 : 44.0;
-    final hit = touch ? uiMinTouchTarget : 24.0;
-    final stem = touch ? 34.0 : 22.0;
-    final knob = touch ? 20.0 : 14.0;
+    final k = _k;
+    final held = _heldHandles;
+    final l = _layout(touch, all: held != null);
+    final handles = held == null ? l.handles : [for (final p in l.handles) if (held.contains(p.handle)) p];
+    final knob = touch ? 16.0 : 12.0;
+    // Room around the box for the handles and the knob, inside this widget so they can be hit.
+    final reach = [l.knob, l.body, for (final p in handles) p.hit].fold(Offset.zero & Size(w / k, h / k), (Rect a, Rect b) => a.expandToInclude(b));
+    final m = ([-reach.left, -reach.top, reach.right - w / k, reach.bottom - h / k].reduce(math.max) + 2) * k;
     final box = Rect.fromLTWH(m, m, w, h);
+    Rect at(Rect r) => Rect.fromLTWH(m + r.left * k, m + r.top * k, r.width * k, r.height * k);
     final enabled = !widget.disabled;
+    final line = widget.lineColor ?? Color.lerp(t.surface, t.primary, 0.72)!;
+    final halo = t.surface.withValues(alpha: 0.45);
 
-    // Edge handles only fit when the side is long enough to keep them clear of the corners.
-    bool fits(_Handle hd) => hd.corner || (!widget.cornersOnly && (hd.sx == 0 ? w : h) >= hit * 3);
-
-    Widget claim(UiTransformMode mode, Widget child, {_Handle? handle, MouseCursor cursor = SystemMouseCursors.basic}) => MouseRegion(
+    Widget claim(UiTransformMode mode, Widget child, {UiHandle? handle, MouseCursor cursor = SystemMouseCursors.basic}) => MouseRegion(
           cursor: enabled ? _held ?? cursor : MouseCursor.defer,
           child: RawGestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -529,27 +557,30 @@ class UiTransformBoxState extends State<UiTransformBox> {
         rect: box,
         child: IgnorePointer(
           child: DecoratedBox(
-            decoration: BoxDecoration(boxShadow: _focusRing ? t.focusRing : null),
-            child: CustomPaint(painter: _OutlinePainter(t.primary, dashed: widget.disabled)),
+            decoration: BoxDecoration(boxShadow: _focusRing ? [for (final s in t.focusRing) s.scale(k)] : null),
+            child: CustomPaint(painter: _OutlinePainter(line, halo: halo, width: widget.lineWidth * k, px: k, dashed: widget.disabled)),
           ),
         ),
       ),
-      if (enabled) Positioned.fromRect(rect: box, child: claim(UiTransformMode.move, const SizedBox.expand(), cursor: SystemMouseCursors.move)),
+      if (enabled) Positioned.fromRect(key: const Key('ui-transform-body'), rect: at(l.body), child: claim(UiTransformMode.move, const SizedBox.expand(), cursor: SystemMouseCursors.move)),
       if (enabled && widget.rotatable) ...[
-        Positioned(left: m + w / 2 - 0.75, top: m - stem, width: 1.5, height: stem, child: IgnorePointer(child: ColoredBox(color: t.primary))),
         Positioned(
+          left: m + w / 2 - widget.lineWidth * k / 2,
+          top: m - l.stem * k,
+          width: widget.lineWidth * k,
+          height: l.stem * k,
+          child: IgnorePointer(child: ColoredBox(color: line)),
+        ),
+        Positioned.fromRect(
           key: const Key('ui-transform-rotate'),
-          left: m + w / 2 - hit / 2,
-          top: m - stem - knob / 2 - hit / 2,
-          width: hit,
-          height: hit,
+          rect: at(l.knob),
           child: claim(
             UiTransformMode.rotate,
             Center(
               child: Container(
-                width: knob,
-                height: knob,
-                decoration: BoxDecoration(color: t.primary, shape: BoxShape.circle, border: Border.all(color: t.surface, width: 2)),
+                width: knob * k,
+                height: knob * k,
+                decoration: BoxDecoration(color: t.primary, shape: BoxShape.circle, border: Border.all(color: t.surface, width: 2 * k)),
               ),
             ),
             cursor: _drag?.mode == UiTransformMode.rotate ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
@@ -557,25 +588,34 @@ class UiTransformBoxState extends State<UiTransformBox> {
         ),
       ],
       if (enabled && widget.resizable)
-        for (final hd in _Handle.values)
-          if (fits(hd))
-            Positioned(
-              key: Key('ui-transform-${hd.name}'),
-              left: m + (hd.sx + 1) / 2 * w - hit / 2,
-              top: m + (hd.sy + 1) / 2 * h - hit / 2,
-              width: hit,
-              height: hit,
-              child: claim(UiTransformMode.resize, Center(child: _HandleDot(touch: touch, corner: hd.corner)), handle: hd, cursor: uiResizeCursor(hd.sx, hd.sy, b.rotate)),
+        for (final p in handles)
+          Positioned.fromRect(
+            key: Key('ui-transform-${p.handle.name}'),
+            rect: at(p.hit),
+            child: claim(
+              UiTransformMode.resize,
+              Stack(clipBehavior: Clip.none, children: [
+                Positioned.fromRect(
+                  rect: Rect.fromCircle(center: (p.dot - p.hit.topLeft) * k, radius: (touch ? 5 : 4) * k),
+                  child: _HandleDot(key: Key('ui-transform-${p.handle.name}-dot'), touch: touch, halo: halo, px: k),
+                ),
+              ]),
+              handle: p.handle,
+              cursor: uiResizeCursor(p.handle.sx, p.handle.sy, b.rotate),
             ),
+          ),
     ];
     if (widget.showSize) {
       final style = context.uiText.code.copyWith(fontSize: 11, height: 16 / 11, fontWeight: FontWeight.w500, color: t.primaryContrast, fontFeatures: const [FontFeature.tabularFigures()]);
       children.add(Positioned(
         left: m + w / 2 - 60,
         width: 120,
-        top: m + h + 10,
+        top: m + h + (10 + (enabled && widget.resizable ? l.below : 0)) * k,
         child: IgnorePointer(
-          child: Center(
+          child: Transform.scale(
+            scale: k,
+            alignment: Alignment.topCenter,
+            child: Center(
             child: Transform.rotate(
               angle: -b.rotate * math.pi / 180,
               child: Container(
@@ -583,6 +623,7 @@ class UiTransformBoxState extends State<UiTransformBox> {
                 decoration: BoxDecoration(color: t.primary, borderRadius: BorderRadius.circular(t.radiusXs)),
                 child: Text('${b.w.round()} × ${b.h.round()}', style: style),
               ),
+            ),
             ),
           ),
         ),
@@ -690,51 +731,57 @@ class _ClaimRecognizer extends OneSequenceGestureRecognizer {
 }
 
 class _HandleDot extends StatelessWidget {
-  const _HandleDot({required this.touch, required this.corner});
+  const _HandleDot({super.key, required this.touch, required this.halo, required this.px});
   final bool touch;
-  final bool corner;
+  final Color halo;
+
+  /// Layout pixels per screen pixel.
+  final double px;
 
   @override
   Widget build(BuildContext context) {
     final t = context.ui;
-    final size = touch ? (corner ? 14.0 : 12.0) : 10.0;
-    return Container(
-      width: size,
-      height: size,
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: t.surface,
-        border: Border.all(color: t.primary, width: 1.5),
+        border: Border.all(color: t.primary, width: px),
         shape: touch ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: touch ? null : BorderRadius.circular(2),
+        borderRadius: touch ? null : BorderRadius.circular(2 * px),
+        boxShadow: [BoxShadow(color: halo, spreadRadius: px)],
       ),
     );
   }
 }
 
+/// A hairline round the outside of the box, with a halo of the surface round that so it reads on any picture.
 class _OutlinePainter extends CustomPainter {
-  const _OutlinePainter(this.color, {required this.dashed});
-  final Color color;
+  const _OutlinePainter(this.color, {required this.halo, required this.width, required this.px, required this.dashed});
+  final Color color, halo;
+  final double width, px;
   final bool dashed;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
+    Paint stroke(Color c, double w) => Paint()
+      ..color = c
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final r = Offset.zero & size;
+      ..strokeWidth = w;
+    final box = Offset.zero & size;
+    canvas.drawRect(box.inflate(width + px / 2), stroke(halo, px));
+    final p = stroke(color, width);
+    final r = box.inflate(width / 2);
     if (!dashed) {
       canvas.drawRect(r, p);
       return;
     }
     final path = Path()..addRect(r);
     for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 8) {
-        canvas.drawPath(metric.extractPath(d, math.min(d + 4, metric.length)), p);
+      for (var d = 0.0; d < metric.length; d += 8 * px) {
+        canvas.drawPath(metric.extractPath(d, math.min(d + 4 * px, metric.length)), p);
       }
     }
   }
 
   @override
-  bool shouldRepaint(_OutlinePainter old) => old.color != color || old.dashed != dashed;
+  bool shouldRepaint(_OutlinePainter old) => old.color != color || old.halo != halo || old.width != width || old.px != px || old.dashed != dashed;
 }

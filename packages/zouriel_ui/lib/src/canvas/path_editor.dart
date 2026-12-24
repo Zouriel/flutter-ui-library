@@ -8,9 +8,11 @@ import 'package:flutter/widgets.dart';
 
 import '../core/interactive.dart';
 import '../theme/theme.dart';
+import 'handles.dart';
 import 'ink.dart';
 import 'loupe.dart';
 import 'path.dart';
+import 'transform_box.dart' show UiBox;
 
 /// What a press does in a [UiPathEditor].
 enum UiPathEditorMode { objects, points, pen, draw }
@@ -70,6 +72,13 @@ int _itemSeq = 0;
 /// in pen mode Enter or Escape finishes and Backspace takes back the last point. Reach [fit],
 /// [UiPathEditorState.zoomBy], [UiPathEditorState.finishPen] and friends with a
 /// `GlobalKey<UiPathEditorState>`.
+///
+/// **In place** (0.132.0): with a [box] it edits over the host's own canvas instead of in a view of its own. Let it fill the
+/// stage the object is on (`Positioned.fill`); it is transparent, and lays the path over [box] (position, size and turn in stage
+/// units, with [scale] and [pointerScale] as [UiTransformBox]). Lines, points and handles keep their size on screen. It
+/// doesn't draw the shapes themselves (see [paint]): the host shows the real object, following [onItemsPreview]. It never
+/// zooms or pans: a second finger drops the gesture, and a press on nothing is left to the canvas underneath, so a
+/// [UiCanvasViewport] around the stage pans and pinches as usual.
 class UiPathEditor extends StatefulWidget {
   const UiPathEditor({
     super.key,
@@ -98,7 +107,35 @@ class UiPathEditor extends StatefulWidget {
     this.onStroke,
     this.onPenDetected,
     this.onPenCountChanged,
+    this.box,
+    this.scale = 1,
+    this.pointerScale,
+    this.paint,
+    this.onItemsPreview,
+    this.onEmptyTap,
   });
+
+  /// Edits in place, over this box of the stage (0.132.0). The editor's units ([width] x [height]) are laid over it at one
+  /// scale, `box.w / width`, so give both the same proportions ([width] = `box.w` and [height] = `box.h` is simplest).
+  /// Null: the editor's own view. Keep it still during a gesture.
+  final UiBox? box;
+
+  /// In place: layout pixels per stage unit.
+  final double scale;
+
+  /// In place: screen pixels per stage unit, when the stage is itself drawn scaled. Defaults to [scale].
+  final double? pointerScale;
+
+  /// Fill the items. Null: yes in the editor's own view, no in place, where the host draws the real object.
+  final bool? paint;
+
+  /// The items as a gesture has them now, on every move, for a host that draws the real object live. Null: the
+  /// gesture was dropped (a second finger, a cancelled touch), so go back to [items].
+  final ValueChanged<List<UiPathItem>?>? onItemsPreview;
+
+  /// A tap on nothing, in objects and points modes: where, on the screen.
+  final ValueChanged<Offset>? onEmptyTap;
+
 
   final List<UiPathItem> items;
 
@@ -168,7 +205,7 @@ class UiPathEditor extends StatefulWidget {
 enum _G { point, handle, convert, item, corner, rotate, segment, marquee, ink, anchor, empty }
 
 class _Gesture {
-  _Gesture(this.kind, {this.ref, this.handleSide, this.itemId, this.group = const [], this.before = const [], this.selectSingle = false, this.corner, this.box, this.contour = 0, this.segment = 0, this.additive = false, this.index = 0, this.closing = false, this.last = false});
+  _Gesture(this.kind, {this.ref, this.handleSide, this.itemId, this.group = const [], this.before = const [], this.selectSingle = false, this.corner, this.box, this.contour = 0, this.segment = 0, this.additive = false, this.index = 0, this.closing = false, this.last = false, this.placed = false, this.inside = false});
   final _G kind;
   final UiPointRef? ref;
   final UiHandleSide? handleSide;
@@ -186,6 +223,12 @@ class _Gesture {
   final int index;
   final bool closing;
   final bool last;
+
+  /// The pen put this point down with the press.
+  final bool placed;
+
+  /// A press on no point or edge, but inside a shape.
+  final bool inside;
 }
 
 class _Drag {
@@ -267,7 +310,54 @@ class UiPathEditorState extends State<UiPathEditor> {
   ({double dist, double zoom, Offset world})? _pinch;
 
   bool get _touch => uiTouchPlatform(context);
-  double get _knob => _touch ? 9 : 6;
+
+  /// Radius of a drawn point, in screen px: smaller in place, where it lies over the design.
+  double get _knob => _inPlace ? (_touch ? 6 : 4) : (_touch ? 9 : 6);
+
+  bool get _inPlace => widget.box != null;
+  bool get _painted => widget.paint ?? !_inPlace;
+
+  /// In place: screen pixels per stage unit, and per layout pixel.
+  double get _on {
+    final on = widget.pointerScale ?? widget.scale;
+    return on <= 0 ? 1 : on;
+  }
+
+  double get _visual => _inPlace && widget.scale > 0 ? _on / widget.scale : 1;
+
+  /// In place: stage units per editor unit.
+  double get _placeScale => math.max(1e-6, widget.box!.w / (widget.width == 0 ? 1 : widget.width));
+
+  /// In place: lays the editor's units over the box, in layout pixels.
+  Matrix4? get _placement {
+    final b = widget.box;
+    if (b == null) return null;
+    final k = _placeScale * widget.scale;
+    return Matrix4.identity()
+      ..translateByDouble(b.center.dx * widget.scale, b.center.dy * widget.scale, 0, 1)
+      ..rotateZ(b.rotate * math.pi / 180)
+      ..scaleByDouble(k, k, 1, 1)
+      ..translateByDouble(-widget.width / 2, -widget.height / 2, 0, 1);
+  }
+
+  /// In place: the selected item's frame, laid out as [UiTransformBox] lays out its handles.
+  UiHandleLayout? _frameOf(Rect? b) => b == null || !_inPlace ? null : uiHandleLayout(b.width * _px, b.height * _px, touch: _touch, cornersOnly: true);
+
+  /// Everything drawn follows a gesture through this.
+  void _preview(List<UiPathItem>? items) => widget.onItemsPreview?.call(items);
+
+  /// Lets go of the gesture in progress, telling a host that was following it.
+  void _dropGesture() {
+    final followed = _draft != null;
+    setState(() {
+      _drag = null;
+      _draft = null;
+      _dropInk();
+      _clearPress();
+      _marquee = null;
+    });
+    if (followed) _preview(null);
+  }
 
   /// Points the pen has placed on the path it is drawing.
   int get penCount => _pen.length;
@@ -383,17 +473,23 @@ class UiPathEditorState extends State<UiPathEditor> {
 
   /// Screen pixels per editor unit.
   double get _px {
+    if (_inPlace) return math.max(1e-6, _placeScale * _on);
     if (_size.isEmpty) return 1;
     final fit = math.min(_size.width / (widget.width * 1.35), _size.height / (widget.height * 1.35));
     return math.max(0.01, fit * _zoom);
   }
 
   Offset _toUnits(Offset local, {Offset? center, double? px}) {
+    final b = widget.box;
+    if (b != null) {
+      // Layout -> stage -> the box's own axes -> the path's units.
+      final d = local / (widget.scale == 0 ? 1 : widget.scale) - b.center;
+      final a = b.rotate * math.pi / 180;
+      return Offset(d.dx * math.cos(a) + d.dy * math.sin(a), -d.dx * math.sin(a) + d.dy * math.cos(a)) / _placeScale + Offset(widget.width / 2, widget.height / 2);
+    }
     final c = center ?? _center, p = px ?? _px;
     return c + (local - _size.center(Offset.zero)) / p;
   }
-
-  Offset _toLocal(Offset units) => (units - _center) * _px + _size.center(Offset.zero);
 
   /// Frames the artboard and everything drawn, whichever reaches further.
   void fit() => setState(_fit);
@@ -489,10 +585,10 @@ class UiPathEditorState extends State<UiPathEditor> {
   }
 
   /// Within a finger's reach of a point, on screen.
-  bool _near(Offset a, Offset b) => (a - b).distance * _px < _knob * 2.2;
+  bool _near(Offset a, Offset b) => (a - b).distance * _px < (_inPlace ? _hit : _knob * 2.2);
 
   /// The hit radius for knobs, in screen pixels.
-  double get _hit => _touch ? 22 : _knob + 4;
+  double get _hit => _touch ? 22 : (_inPlace ? 10 : _knob + 4);
 
   // ----- pointer ---------------------------------------------------------------------------------
 
@@ -509,14 +605,16 @@ class UiPathEditorState extends State<UiPathEditor> {
     _focus.requestFocus();
     _pointers[e.pointer] = e.localPosition;
 
+    if (_pointers.length == 2 && _inPlace) {
+      // The host's canvas zooms: let go of what the first finger was doing, the point the pen just placed included.
+      if (_drag?.gesture.placed ?? false) undoPenPoint();
+      _dropGesture();
+      return;
+    }
     if (_pointers.length == 2) {
       // A second finger: whatever the first one was doing becomes a pinch.
+      _dropGesture();
       setState(() {
-        _draft = null;
-        _drag = null;
-        _dropInk();
-        _clearPress();
-        _marquee = null;
         final pts = _pointers.values.toList();
         final mid = (pts[0] + pts[1]) / 2;
         final dist = (pts[0] - pts[1]).distance;
@@ -558,8 +656,9 @@ class UiPathEditorState extends State<UiPathEditor> {
     final selected = _selectedItem;
     final mode = widget.mode;
     final keys = HardwareKeyboard.instance;
-    final local = e.localPosition;
-    bool hits(Offset at) => (_toLocal(at) - local).distance <= _hit;
+    // In place, points can sit closer together on screen than a fingertip: the nearest one is meant, not the top one.
+    final near = _inPlace && mode == UiPathEditorMode.points && selected != null ? _nearestKnob(selected, units) : null;
+    bool hits(Offset at) => _inPlace ? near == at : (at - units).distance * _px <= _hit;
 
     if (mode == UiPathEditorMode.points && selected != null) {
       // Points sit above handles, which sit above the edges.
@@ -592,13 +691,22 @@ class UiPathEditorState extends State<UiPathEditor> {
           return _Gesture(_G.handle, ref: h.ref, handleSide: h.side, itemId: selected.id);
         }
       }
-      final near = nearestOnPath(selected.contours, units);
-      if (near != null && near.distance * _px <= (_touch ? 14 : 9)) {
-        return _Gesture(_G.segment, itemId: selected.id, contour: near.contour, segment: near.segment);
+      final edge = nearestOnPath(selected.contours, units);
+      if (edge != null && edge.distance * _px <= (_touch ? 14 : 9)) {
+        return _Gesture(_G.segment, itemId: selected.id, contour: edge.contour, segment: edge.segment);
       }
     }
     final box = _selectedBox;
-    if (mode == UiPathEditorMode.objects && selected != null && box != null) {
+    final frame = _frameOf(box);
+    if (mode == UiPathEditorMode.objects && selected != null && box != null && frame != null) {
+      final at = (units - box.topLeft) * _px;
+      for (final c in frame.handles.reversed) {
+        if (c.hit.contains(at)) return _Gesture(_G.corner, corner: (c.handle.sx, c.handle.sy), itemId: selected.id, box: box);
+      }
+      if (frame.knob.contains(at)) return _Gesture(_G.rotate, itemId: selected.id, box: box);
+      // A small shape is moved from around it too.
+      if (frame.body.size != box.size * _px && frame.body.contains(at)) return _Gesture(_G.item, itemId: selected.id);
+    } else if (mode == UiPathEditorMode.objects && selected != null && box != null) {
       if (hits(Offset(box.center.dx, box.top - 28 / _px))) return _Gesture(_G.rotate, itemId: selected.id, box: box);
       for (final c in const [(-1, -1), (1, -1), (1, 1), (-1, 1)]) {
         if (hits(Offset(c.$1 < 0 ? box.left : box.right, c.$2 < 0 ? box.top : box.bottom))) return _Gesture(_G.corner, corner: c, itemId: selected.id, box: box);
@@ -613,8 +721,31 @@ class UiPathEditorState extends State<UiPathEditor> {
       if (mode == UiPathEditorMode.objects) return _Gesture(_G.item, itemId: under.id);
     }
     // Empty space: a mouse or pen draws a selection box over points; a finger pans.
-    if (mode == UiPathEditorMode.points && e.kind != PointerDeviceKind.touch) return _Gesture(_G.marquee, additive: keys.isShiftPressed);
-    return _Gesture(_G.empty);
+    if (mode == UiPathEditorMode.points && e.kind != PointerDeviceKind.touch) return _Gesture(_G.marquee, additive: keys.isShiftPressed, inside: under != null);
+    return _Gesture(_G.empty, inside: under != null);
+  }
+
+  /// The point or curve handle nearest to a press, within a finger's (or a mouse's) reach on screen.
+  Offset? _nearestKnob(UiPathItem item, Offset at) {
+    var best = _hit / _px;
+    Offset? found;
+    void consider(Offset p) {
+      final d = (p - at).distance;
+      if (d < best) {
+        best = d;
+        found = p;
+      }
+    }
+
+    for (final c in item.contours) {
+      for (final p in c.points) {
+        consider(p.offset);
+      }
+    }
+    for (final h in _handles) {
+      consider(h.at);
+    }
+    return found;
   }
 
   /// The top-most item whose filled outline (or, for lines, whose stroke) is under [units].
@@ -652,7 +783,7 @@ class UiPathEditorState extends State<UiPathEditor> {
     }
     if (!d.moved) {
       final slop = d.kind == PointerDeviceKind.touch ? 6.0 : 3.0;
-      if ((e.localPosition - d.startLocal).distance < slop) return;
+      if ((e.localPosition - d.startLocal).distance * _visual < slop) return;
       d.moved = true;
       _clearPress();
       if (d.pressed) return;
@@ -663,6 +794,7 @@ class UiPathEditorState extends State<UiPathEditor> {
     }
     if (d.pressed) return;
     if (g.kind == _G.empty || g.kind == _G.segment) {
+      if (_inPlace) return;
       setState(() => _center = d.startCenter - (e.localPosition - d.startLocal) / _px);
       return;
     }
@@ -675,7 +807,9 @@ class UiPathEditorState extends State<UiPathEditor> {
       setState(() => _dragAnchor(g, u));
       return;
     }
-    setState(() => _draft = [for (final item in d.origin) item.id == g.itemId ? item.copyWith(contours: _apply(g, item.contours, d, u)) : item]);
+    final draft = [for (final item in d.origin) item.id == g.itemId ? item.copyWith(contours: _apply(g, item.contours, d, u)) : item];
+    setState(() => _draft = draft);
+    _preview(draft);
   }
 
   List<UiPathContour> _apply(_Gesture g, List<UiPathContour> contours, _Drag d, Offset u) {
@@ -739,14 +873,7 @@ class UiPathEditorState extends State<UiPathEditor> {
     }
     final d = _drag;
     if (cancelled) {
-      if (d?.pointer == e.pointer || _pointers.isEmpty) {
-        setState(() {
-          _drag = null;
-          _draft = null;
-          _dropInk();
-          _marquee = null;
-        });
-      }
+      if (d?.pointer == e.pointer || _pointers.isEmpty) _dropGesture();
       return;
     }
     if (d == null || e.pointer != d.pointer) return;
@@ -776,6 +903,8 @@ class UiPathEditorState extends State<UiPathEditor> {
       return;
     }
     setState(() => _tapped(g, d));
+    final editing = widget.mode == UiPathEditorMode.points || widget.mode == UiPathEditorMode.objects;
+    if (editing && !g.inside && (g.kind == _G.empty || g.kind == _G.marquee)) widget.onEmptyTap?.call(e.position);
   }
 
   void _tapped(_Gesture g, _Drag d) {
@@ -829,7 +958,8 @@ class UiPathEditorState extends State<UiPathEditor> {
   }
 
   void _wheel(PointerSignalEvent e) {
-    if (e is! PointerScrollEvent) return;
+    // In place the view is the host's.
+    if (_inPlace || e is! PointerScrollEvent) return;
     // A plain wheel belongs to the page: zooming on it traps the scroll of anyone passing over the
     // editor. Ctrl/Cmd + wheel zooms (a pinch zooms through the gesture recogniser).
     final k = HardwareKeyboard.instance;
@@ -923,7 +1053,7 @@ class UiPathEditorState extends State<UiPathEditor> {
     }
     _setPen([...pts, UiPathPoint.at(u)]);
     _hover = null;
-    return _Gesture(_G.anchor, index: pts.length);
+    return _Gesture(_G.anchor, index: pts.length, placed: true);
   }
 
   /// Dragging after placing a point pulls curve handles out of it, in line (Alt: the outgoing one).
@@ -991,7 +1121,7 @@ class UiPathEditorState extends State<UiPathEditor> {
     final dist = (at - last.offset).distance;
     final pressure = ink.pen ? (e.pressure > 0 ? e.pressure.clamp(0.0, 1.0) : last.pressure) : simulatedPressure(brush.kind, last.pressure, dist, brush.size);
     ink.raw = UiInkSample(u.dx, u.dy, pressure);
-    if ((e.localPosition - ink.holdFrom).distance > 5) {
+    if ((e.localPosition - ink.holdFrom).distance * _visual > 5) {
       ink.holdFrom = e.localPosition;
       _armHold();
     }
@@ -1152,7 +1282,12 @@ class UiPathEditorState extends State<UiPathEditor> {
         center: _center,
         px: _px,
         size: _size,
-        artboard: widget.showArtboard ? Size(widget.width, widget.height) : null,
+        placement: _placement,
+        placeSize: Size(widget.width, widget.height),
+        painted: _painted,
+        visual: _visual,
+        frame: mode == UiPathEditorMode.objects ? _frameOf(_selectedBox) : null,
+        artboard: widget.showArtboard && !_inPlace ? Size(widget.width, widget.height) : null,
         items: _view,
         selectedId: _selectedId,
         hoverItem: _hoverItem,
@@ -1190,7 +1325,11 @@ class UiPathEditorState extends State<UiPathEditor> {
             }),
             child: RawGestureDetector(
               behavior: HitTestBehavior.opaque,
-              gestures: {_EditorClaim: GestureRecognizerFactoryWithHandlers<_EditorClaim>(_EditorClaim.new, (_) {})},
+              gestures: {
+                _EditorClaim: GestureRecognizerFactoryWithHandlers<_EditorClaim>(_EditorClaim.new, (r) => r
+                  ..inPlace = _inPlace
+                  ..holds = () => _drag != null && _drag!.gesture.kind != _G.empty),
+              },
               child: Listener(
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: _down,
@@ -1199,7 +1338,7 @@ class UiPathEditorState extends State<UiPathEditor> {
                 onPointerCancel: (e) => _up(e, cancelled: true),
                 onPointerHover: _hoverAt,
                 onPointerSignal: _wheel,
-                child: ClipRect(child: CustomPaint(painter: painter, size: _size)),
+                child: _inPlace ? CustomPaint(painter: painter, size: _size) : ClipRect(child: CustomPaint(painter: painter, size: _size)),
               ),
             ),
           ),
@@ -1235,20 +1374,47 @@ Offset _snapAngle(Offset d) {
 
 /// Claims every pointer that lands on the editor (the web `touch-action: none`), so a scrolling
 /// parent never takes a stroke or a drag. The editor follows the pointers with a [Listener].
+///
+/// In place the canvas underneath has gestures of its own: a press on nothing is left to it, and one on something is claimed
+/// only once it moves or lifts, so a second finger before that hands both to the canvas for a pinch.
 class _EditorClaim extends OneSequenceGestureRecognizer {
+  bool inPlace = false;
+
+  /// The press landed on something (the [Listener] hears of it first).
+  bool Function() holds = () => true;
+
+  Offset _from = Offset.zero;
+  bool _claimed = false;
+
   @override
   void addAllowedPointer(PointerDownEvent event) {
+    if (inPlace && !_claimed && !holds()) {
+      // Nothing there, or a second finger: the canvas has it, and the first one with it.
+      resolve(GestureDisposition.rejected);
+      return;
+    }
     super.addAllowedPointer(event);
-    resolvePointer(event.pointer, GestureDisposition.accepted);
+    _from = event.position;
+    if (!inPlace || _claimed) resolvePointer(event.pointer, GestureDisposition.accepted);
   }
 
   @override
   void handleEvent(PointerEvent event) {
+    if (inPlace && !_claimed) {
+      final slop = event.kind == PointerDeviceKind.touch ? 6.0 : 3.0;
+      if (event is PointerUpEvent || (event is PointerMoveEvent && (event.position - _from).distance >= slop)) {
+        _claimed = true;
+        resolve(GestureDisposition.accepted);
+      }
+    }
     if (event is PointerUpEvent || event is PointerCancelEvent) stopTrackingPointer(event.pointer);
   }
 
   @override
-  void didStopTrackingLastPointer(int pointer) {}
+  void rejectGesture(int pointer) => stopTrackingPointer(pointer);
+
+  @override
+  void didStopTrackingLastPointer(int pointer) => _claimed = false;
 
   @override
   String get debugDescription => 'path editor claim';
@@ -1278,7 +1444,21 @@ class _EditorPainter extends CustomPainter {
     required this.ring,
     this.loupe,
     this.loupeBrush = 0,
+    this.placement,
+    this.placeSize = Size.zero,
+    this.painted = true,
+    this.visual = 1,
+    this.frame,
   });
+
+  /// In place: lays editor units over the box; null in the editor's own view.
+  final Matrix4? placement;
+  final Size placeSize;
+  final bool painted;
+
+  /// Screen pixels per layout pixel.
+  final double visual;
+  final UiHandleLayout? frame;
 
   final UiTokens tokens;
   final Offset center;
@@ -1340,17 +1520,31 @@ class _EditorPainter extends CustomPainter {
   void paint(Canvas canvas, Size s) {
     _scene(canvas, s);
     final l = loupe;
-    if (l != null) uiPaintLoupe(canvas, tokens, finger: l, surface: s, scene: (c) => _scene(c, s, chrome: false), brushRadius: loupeBrush);
+    if (l == null) return;
+    // Placed and drawn in screen pixels, then in this widget's own.
+    canvas.save();
+    canvas.scale(1 / visual);
+    uiPaintLoupe(canvas, tokens, finger: l * visual, surface: s * visual, scene: (c) {
+      c.scale(visual);
+      _scene(c, s, chrome: false);
+    }, brushRadius: loupeBrush);
+    canvas.restore();
   }
 
   /// Everything the editor draws; without [chrome], no focus ring.
   void _scene(Canvas canvas, Size s, {bool chrome = true}) {
     final t = tokens;
-    canvas.drawRect(Offset.zero & s, _fill(t.surfaceSubtle));
+    final place = placement;
+    if (place == null) canvas.drawRect(Offset.zero & s, _fill(t.surfaceSubtle));
     canvas.save();
-    canvas.translate(s.width / 2, s.height / 2);
-    canvas.scale(px);
-    canvas.translate(-center.dx, -center.dy);
+    if (place != null) {
+      canvas.transform(place.storage);
+      if (ring && chrome) _dashed(canvas, Path()..addRect(Offset.zero & placeSize), _stroke(t.borderFocus, 1.5), const [4, 4]);
+    } else {
+      canvas.translate(s.width / 2, s.height / 2);
+      canvas.scale(px);
+      canvas.translate(-center.dx, -center.dy);
+    }
 
     if (artboard != null) {
       final r = Offset.zero & artboard!;
@@ -1358,7 +1552,15 @@ class _EditorPainter extends CustomPainter {
       _dashed(canvas, Path()..addRect(r), _stroke(t.borderStrong, 1), const [4, 4]);
     }
 
-    for (final item in items) {
+    if (!painted) {
+      // The host shows the shapes; a faint outline says where they can be taken hold of.
+      for (final item in items) {
+        if (itemOp(item) == UiPathOp.cut) continue;
+        final on = item.id == hoverItem && mode == UiPathEditorMode.objects;
+        canvas.drawPath(uiContoursPath(item.contours), _stroke(t.primary.withValues(alpha: on ? 1 : 0.55), 1.25));
+      }
+    }
+    for (final item in painted ? items : const <UiPathItem>[]) {
       final path = uiContoursPath(item.contours);
       final op = itemOp(item);
       final dim = mode == UiPathEditorMode.points && item.id != selectedId;
@@ -1408,11 +1610,12 @@ class _EditorPainter extends CustomPainter {
     if (mode == UiPathEditorMode.objects && selected != null) {
       final b = pathBounds(selected.contours);
       if (b != null) {
-        canvas.drawRect(b, _stroke(t.primary, 1.5));
-        final top = Offset(b.center.dx, b.top - 28 / px);
+        final f = frame;
+        canvas.drawRect(b, _stroke(t.primary, f == null ? 1.5 : 1));
+        final top = f == null ? Offset(b.center.dx, b.top - 28 / px) : b.topLeft + f.knob.center / px;
         canvas.drawLine(Offset(b.center.dx, b.top), top, _stroke(t.primary, 1.25));
         _knobAt(canvas, top, knob, fill: t.primary, stroke: t.primary);
-        for (final c in [b.topLeft, b.topRight, b.bottomRight, b.bottomLeft]) {
+        for (final c in f == null ? [b.topLeft, b.topRight, b.bottomRight, b.bottomLeft] : [for (final h in f.handles) b.topLeft + h.dot / px]) {
           _knobAt(canvas, c, knob, fill: t.surface, stroke: t.primary);
         }
       }
@@ -1467,7 +1670,7 @@ class _EditorPainter extends CustomPainter {
     }
     canvas.restore();
 
-    if (ring && chrome) {
+    if (ring && chrome && place == null) {
       canvas.drawRect((Offset.zero & s).deflate(1), Paint()
         ..color = t.borderFocus
         ..style = PaintingStyle.stroke

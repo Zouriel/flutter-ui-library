@@ -1,6 +1,7 @@
 /// Exports for the windows_tools area (owned by that area's port; see docs/CONVENTIONS.md).
 library;
 
+export '../canvas/handles.dart' show UiHandle, UiHandleLayout, UiPlacedHandle, uiHandleLayout;
 export '../canvas/ink.dart';
 export '../canvas/image_edit.dart';
 export '../canvas/image_editor.dart';
