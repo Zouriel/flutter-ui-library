@@ -19,6 +19,7 @@ Future<void> expectThemedGolden(
   List<UiThemeName> themes = const [UiThemeName.dark, UiThemeName.light],
   double width = 390,
   double height = 300,
+  bool settle = false,
 }) async {
   // Real, soft shadows (flutter_test draws them as hard shapes by default). Reset before the test
   // ends: the framework checks debug flags before tear-downs run.
@@ -43,6 +44,7 @@ Future<void> expectThemedGolden(
     ),
   ));
   await tester.pump(const Duration(milliseconds: 400));
+  if (settle) await tester.pumpAndSettle();
   try {
     await expectLater(find.byType(Row).first, matchesGoldenFile('goldens/$name.png'));
   } finally {

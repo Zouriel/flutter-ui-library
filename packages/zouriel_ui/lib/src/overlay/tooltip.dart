@@ -26,13 +26,18 @@ class UiTooltip extends StatefulWidget {
     super.key,
     required this.message,
     required this.child,
-    this.position = UiTooltipPosition.top,
+    this.position,
     this.touchDuration = const Duration(milliseconds: 1500),
+    this.showOnTap = false,
   });
 
   final String message;
   final Widget child;
-  final UiTooltipPosition position;
+  /// The side it prefers; null (0.132.0) is the side its toolbar asks for ([UiTooltipSide]), else above.
+  final UiTooltipPosition? position;
+
+  /// Open on a tap too (0.132.0), for a control that is there only to explain something. A second tap closes it.
+  final bool showOnTap;
 
   /// How long it stays after a long-press ends.
   final Duration touchDuration;
@@ -49,7 +54,7 @@ class _UiTooltipState extends State<UiTooltip> {
   bool get _visible => _portal.isShowing;
 
   void _sync() {
-    final want = widget.message.isNotEmpty && (_hovered || _focused || _pressed);
+    final want = widget.message.isNotEmpty && (_hovered || _focused || _pressed) && UiTooltipSide.shownIn(context);
     if (want) {
       _hideTimer?.cancel();
       _hideTimer = null;
@@ -57,6 +62,11 @@ class _UiTooltipState extends State<UiTooltip> {
     } else if (_visible) {
       setState(_portal.hide);
     }
+  }
+
+  void _unpress() {
+    _pressed = false;
+    if (mounted) _sync();
   }
 
   void _hideNow() {
@@ -80,6 +90,7 @@ class _UiTooltipState extends State<UiTooltip> {
 
   @override
   Widget build(BuildContext context) {
+    final side = widget.position == null ? UiTooltipSide.maybeOf(context) : null;
     // Merged so the text lands on the anchor's own node (its control), not on a parent.
     final child = MergeSemantics(
       child: Semantics(
@@ -107,6 +118,14 @@ class _UiTooltipState extends State<UiTooltip> {
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               excludeFromSemantics: true,
+              onTap: !widget.showOnTap
+                  ? null
+                  : () {
+                      _hideTimer?.cancel();
+                      _pressed = !_pressed;
+                      _sync();
+                      if (_pressed) _hideTimer = Timer(const Duration(seconds: 6), _unpress);
+                    },
               onLongPressStart: (_) {
                 HapticFeedback.selectionClick();
                 _pressed = true;
@@ -114,10 +133,7 @@ class _UiTooltipState extends State<UiTooltip> {
               },
               onLongPressEnd: (_) {
                 _hideTimer?.cancel();
-                _hideTimer = Timer(widget.touchDuration, () {
-                  _pressed = false;
-                  if (mounted) _sync();
-                });
+                _hideTimer = Timer(widget.touchDuration, _unpress);
               },
               child: widget.child,
             ),
@@ -142,7 +158,7 @@ class _UiTooltipState extends State<UiTooltip> {
         return Positioned.fill(
           child: IgnorePointer(
             child: CustomSingleChildLayout(
-              delegate: UiTooltipLayout(anchor: anchor, position: widget.position, safe: safe),
+              delegate: UiTooltipLayout(anchor: anchor, position: widget.position ?? side ?? UiTooltipPosition.top, safe: safe, gap: side == null ? 4 : 12),
               child: UiTooltipPanel(message: widget.message),
             ),
           ),
@@ -150,6 +166,24 @@ class _UiTooltipState extends State<UiTooltip> {
       },
     );
   }
+}
+
+/// The side tooltips inside [child] open on when they don't say (0.132.0): a column of buttons opens them away from
+/// itself, where one above would cover the button before. The web `UI_TOOLTIP_POSITION`.
+class UiTooltipSide extends InheritedWidget {
+  const UiTooltipSide({super.key, required this.side, this.show = true, required super.child});
+
+  final UiTooltipPosition? side;
+
+  /// False where the names are written beside the controls already: tooltips inside stay shut.
+  final bool show;
+
+  static bool shownIn(BuildContext context) => context.dependOnInheritedWidgetOfExactType<UiTooltipSide>()?.show ?? true;
+
+  static UiTooltipPosition? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<UiTooltipSide>()?.side;
+
+  @override
+  bool updateShouldNotify(UiTooltipSide old) => old.side != side || old.show != show;
 }
 
 /// The tooltip bubble (the web `ui-tooltip-panel`): raised surface, small radius, shadow 1, small

@@ -476,6 +476,7 @@ class _MediaPageState extends State<MediaPage> {
           api: const [
             ApiRow('width / height', 'double', 'The screen in logical px.', def: '390 × 844'),
             ApiRow('bezel', 'bool', 'The dark rim.', def: 'true'),
+            ApiRow('cornerRadius', 'double?', "The screen's corners in its own px; the bezel follows (0.132.0).", def: "42, or the theme's without a bezel"),
             ApiRow('island', 'bool', 'The camera cut-out.', def: 'true'),
             ApiRow('maxScale', 'double', 'Never fit up past this (zoom is not capped by it).', def: '1'),
             ApiRow('zoom', 'double', 'Multiplies the fitted scale; 0.25–8. Above 1 the frame scrolls both ways.', def: '1'),

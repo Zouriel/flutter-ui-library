@@ -39,6 +39,9 @@ class UiSequencerRow {
     this.locked = false,
     this.kind,
     this.fixed = false,
+    this.quiet = false,
+    this.expandable = false,
+    this.expanded = false,
   });
 
   final String id;
@@ -58,7 +61,16 @@ class UiSequencerRow {
   /// Its length can't be trimmed: the bar only moves, and has no edges to drag.
   final bool fixed;
 
-  UiSequencerRow copyWith({String? label, double? start, double? end, List<UiSequencerKeyframe>? keyframes, int? depth, bool? muted, bool? locked, String? kind, bool? fixed}) =>
+  /// Nothing to say about it (there from start to end, no keyframes): a thin neutral line until it is selected or hovered (0.132.0).
+  final bool quiet;
+
+  /// Has rows inside it, and so an arrow that folds it. Leave the folded rows out of the list yourself (0.132.0).
+  final bool expandable;
+
+  /// Whether its rows are showing, for an [expandable] one.
+  final bool expanded;
+
+  UiSequencerRow copyWith({String? label, double? start, double? end, List<UiSequencerKeyframe>? keyframes, int? depth, bool? muted, bool? locked, String? kind, bool? fixed, bool? quiet, bool? expandable, bool? expanded}) =>
       UiSequencerRow(
         id: id,
         label: label ?? this.label,
@@ -70,6 +82,9 @@ class UiSequencerRow {
         locked: locked ?? this.locked,
         kind: kind ?? this.kind,
         fixed: fixed ?? this.fixed,
+        quiet: quiet ?? this.quiet,
+        expandable: expandable ?? this.expandable,
+        expanded: expanded ?? this.expanded,
       );
 }
 
@@ -127,6 +142,12 @@ const Duration _liftDelay = Duration(milliseconds: 380);
 /// The shortest row: every bar keeps a box at least 24px tall (WCAG 2.5.8 target size).
 const double _minRowHeight = 25;
 
+/// Height of the row of pictures under the ruler, and the room under it.
+const double _filmHeight = 36, _filmGap = 4;
+
+/// How far a group's arrow stays from an edge grip beside a bar too short to hold it.
+const double _foldGap = 24;
+
 /// How long the name shown after a tap stays up.
 const Duration _tipTime = Duration(milliseconds: 2600);
 
@@ -137,6 +158,11 @@ const Duration _tipTime = Duration(milliseconds: 2600);
 /// edges and diamonds snap to markers, the playhead and other bars' edges; hold Alt to place
 /// freely. Drag a row's grip to reorder. Everything is reported, nothing is mutated: the host owns
 /// the rows.
+///
+/// [thumbnails] draws pictures of what the timeline shows as one film under the ruler: it zooms and scrolls sideways
+/// with the bars, stays put when the rows scroll, and scrubs like the ruler. A row chosen from outside
+/// ([selectedRowId]) is scrolled into view. A [UiSequencerRow.quiet] row is a thin line until it matters, and an
+/// [UiSequencerRow.expandable] one has an arrow that reports [onRowToggle] (0.132.0).
 ///
 /// Without labels ([showLabels] false) the rows are bars only, the way phone video editors show
 /// clips: a tap on a bar selects it and shows its name for a moment; holding a bar lifts it, and
@@ -183,7 +209,15 @@ class UiSequencer extends StatefulWidget {
     this.onLockToggle,
     this.onScrub,
     this.onEndChange,
+    this.thumbnails = const [],
+    this.onRowToggle,
   });
+
+  /// Pictures of what the timeline shows, evenly spaced over [length]; null for one that isn't drawn yet (0.132.0).
+  final List<ImageProvider?> thumbnails;
+
+  /// The arrow of an [UiSequencerRow.expandable] row was pressed (0.132.0).
+  final ValueChanged<String>? onRowToggle;
 
   final List<UiSequencerRow> rows;
 
@@ -308,6 +342,10 @@ class _UiSequencerState extends State<UiSequencer> {
   ({double zoom, double frac, double anchorX})? _pinch;
   double _gridW = 1;
 
+  /// A row chosen from outside, still to be brought into view.
+  late String? _reveal = widget.selectedRowId;
+  bool _drawn = false;
+
   /// The timeline runs this far in from both ends (half a keyframe's 24px target), so diamonds and
   /// grips at 0 or the end aren't cut in half.
   double _inset = 12;
@@ -326,7 +364,11 @@ class _UiSequencerState extends State<UiSequencer> {
     super.didUpdateWidget(old);
     if (widget.zoom != old.zoom) _zoom = widget.zoom;
     if (widget.playhead != old.playhead) _playhead = widget.playhead;
-    if (widget.selectedRowId != old.selectedRowId) _row = widget.selectedRowId;
+    if (widget.selectedRowId != old.selectedRowId) {
+      // One picked in here is under the pointer already.
+      _reveal = widget.selectedRowId == _row ? null : widget.selectedRowId;
+      _row = widget.selectedRowId;
+    }
     if (widget.selectedKeyframeId != old.selectedKeyframeId) _keyframe = widget.selectedKeyframeId;
   }
 
@@ -340,6 +382,25 @@ class _UiSequencerState extends State<UiSequencer> {
   }
 
   double get _rowH => math.max(_minRowHeight, widget.rowHeight);
+  bool get _film => widget.thumbnails.isNotEmpty;
+  double get _rulerH => _rowH + (_film ? _filmHeight + _filmGap : 0);
+
+  /// Scrolls the row chosen from outside to the nearest edge of what can be seen. One that is folded away waits.
+  void _bringIntoView() {
+    final animate = _drawn;
+    _drawn = true;
+    if (!mounted || _reveal == null || _drag != null || _lift != null || !_v.hasClients) return;
+    final index = widget.rows.indexWhere((r) => r.id == _reveal);
+    final room = _v.position.viewportDimension;
+    if (index < 0 || room <= 0) return;
+    _reveal = null;
+    final top = index * _rowH;
+    final to = (top < _v.offset ? top : math.min(top, math.max(_v.offset, top + _rowH - room))).clamp(0.0, _v.position.maxScrollExtent).toDouble();
+    if (to == _v.offset) return;
+    final t = context.ui;
+    animate && context.uiAnimate ? _v.animateTo(to, duration: t.motionBase, curve: t.easeStandard) : _v.jumpTo(to);
+  }
+
   double get _len => widget.length <= 0 ? 1 : widget.length;
   double _x(double units) => _inset + _w(units);
   double _w(double units) => units / _len * _trackW;
@@ -746,10 +807,12 @@ class _UiSequencerState extends State<UiSequencer> {
         _inset = t.space3;
         final rowH = _rowH;
         final rowsH = widget.rows.isEmpty ? rowH * 2 : rowH * widget.rows.length;
-        final bodyH = math.max(rowsH, h - rowH);
+        final rulerH = _rulerH;
+        final bodyH = math.max(rowsH, h - rulerH);
+        if (_reveal != null || !_drawn) WidgetsBinding.instance.addPostFrameCallback((_) => _bringIntoView());
 
         final ruler = SizedBox(
-          height: rowH,
+          height: rulerH,
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (widget.showLabels) _corner(t, labelW),
             Expanded(
@@ -757,7 +820,7 @@ class _UiSequencerState extends State<UiSequencer> {
                 controller: _hRuler,
                 scrollDirection: Axis.horizontal,
                 physics: const NeverScrollableScrollPhysics(),
-                child: SizedBox(key: _rulerKey, width: _gridW, height: rowH, child: _ruler(t, touch, rowH)),
+                child: SizedBox(key: _rulerKey, width: _gridW, height: rulerH, child: _ruler(t, touch, rowH)),
               ),
             ),
           ]),
@@ -895,7 +958,7 @@ class _UiSequencerState extends State<UiSequencer> {
       onDragCancel: () => _finish(cancelled: true),
       child: DecoratedBox(
         decoration: BoxDecoration(color: t.surfaceSubtle, border: Border(bottom: BorderSide(color: t.border))),
-        child: Stack(clipBehavior: Clip.none, children: [
+        child: _withFilm(t, rowH, Stack(clipBehavior: Clip.none, children: [
           for (var i = 0; i < markers.length; i++)
             Positioned(
               left: _x(markers[i].at),
@@ -981,25 +1044,96 @@ class _UiSequencerState extends State<UiSequencer> {
               },
             ),
           ),
-        ]),
+        ])),
       ),
     );
   }
 
+  /// The names on top and, with pictures, the film under them.
+  Widget _withFilm(UiTokens t, double rowH, Widget names) {
+    if (!_film) return names;
+    final end = widget.end;
+    final r = BorderRadius.circular(t.radiusXs);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(height: rowH - 1, child: names),
+      SizedBox(
+        height: _filmHeight + _filmGap,
+        child: Stack(children: [
+          Positioned(
+            left: _inset,
+            width: _trackW,
+            top: 0,
+            height: _filmHeight,
+            child: ClipRRect(
+              borderRadius: r,
+              child: ColoredBox(
+                color: t.surface,
+                child: Row(textDirection: TextDirection.ltr, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (final picture in widget.thumbnails)
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(gradient: LinearGradient(colors: [t.border.withValues(alpha: 0), t.border, t.border.withValues(alpha: 0)])),
+                        child: picture == null ? null : Image(image: picture, fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+          if (end != null && end < widget.length)
+            Positioned(left: _x(end), width: _x(widget.length) - _x(end), top: 0, height: _filmHeight, child: ColoredBox(color: t.surface.withValues(alpha: 0.65))),
+          Positioned(left: _x(_playhead) - 1.75, width: 3.5, top: 0, bottom: 0, child: ColoredBox(color: t.surface.withValues(alpha: 0.7))),
+          Positioned(left: _x(_playhead) - 0.75, width: 1.5, top: 0, bottom: 0, child: ColoredBox(color: t.primary)),
+        ]),
+      ),
+    ]);
+  }
+
+  /// A group's arrow: in the label column, or (without one) on its bar.
+  Widget _fold(UiTokens t, UiSequencerRow row, {required double width, required Color color, double size = 14}) => MergeSemantics(
+        child: Semantics(
+        expanded: row.expanded,
+        child: UiInteractive(
+        onTap: () {
+          _hideTip();
+          widget.onRowToggle?.call(row.id);
+        },
+        semanticLabel: '${row.expanded ? context.uiStrings.collapse : context.uiStrings.expand} ${row.label}',
+        excludeChildSemantics: true,
+        pressScale: false,
+        padTouchTarget: false,
+        builder: (context, s) => SizedBox(
+          width: width,
+          height: double.infinity,
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(t.radiusXs), boxShadow: uiFocusRing(t, show: s.focused)),
+              child: AnimatedRotation(
+                turns: row.expanded ? 0.25 : 0,
+                duration: context.uiAnimate ? t.motionFast : Duration.zero,
+                curve: t.easeStandard,
+                child: UiIcon(HugeIcons.strokeRoundedArrowRight01, size: size, color: s.hovered ? t.text : color),
+              ),
+            ),
+          ),
+        ),
+      )));
+
   Widget _labels(UiTokens t, bool touch, double rowH) {
     final rows = widget.rows;
+    final foldable = rows.any((r) => r.expandable);
     return DecoratedBox(
       decoration: BoxDecoration(color: t.surface, border: Border(right: BorderSide(color: t.border))),
       child: Stack(clipBehavior: Clip.none, children: [
         for (var i = 0; i < rows.length; i++)
-          Positioned(left: 0, right: 0, top: i * rowH, height: rowH, child: _label(t, touch, rows[i], i)),
+          Positioned(left: 0, right: 0, top: i * rowH, height: rowH, child: _label(t, touch, rows[i], i, foldable)),
         if (_dropIndex != null && _dropIndex == rows.length)
           Positioned(left: 0, right: 0, top: rows.length * rowH - 1, height: 2, child: ColoredBox(color: t.primary)),
       ]),
     );
   }
 
-  Widget _label(UiTokens t, bool touch, UiSequencerRow row, int index) {
+  Widget _label(UiTokens t, bool touch, UiSequencerRow row, int index, bool foldable) {
     final selected = row.id == _row;
     return _HoverBuilder(builder: (context, hovered) {
       return GestureDetector(
@@ -1017,13 +1151,18 @@ class _UiSequencerState extends State<UiSequencer> {
           ),
           child: Row(spacing: t.space1, children: [
             if (widget.reorderable) _grip(t, touch, row, index),
+            // The rows without an arrow keep its room, so the names line up.
+            if (row.expandable)
+              Semantics(expanded: row.expanded, child: _fold(t, row, width: touch ? 36 : 24, color: t.textMuted))
+            else if (foldable)
+              SizedBox(width: touch ? 36 : 24),
             // On touch the toggles are 44px wide: the badge shows only where it leaves the name room.
             if (row.kind != null && !widget.compact && (!touch || widget.labelWidth >= 240))
               Opacity(opacity: row.muted ? 0.5 : 1, child: _KindBadge(row.kind!)),
             Expanded(
               child: Opacity(
                 opacity: row.muted ? 0.5 : 1,
-                child: Text(row.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
+                child: Text(row.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: selected ? const TextStyle(fontWeight: FontWeight.w600) : null),
               ),
             ),
             ..._toggles(t, touch, row, showLock: !widget.compact, dim: !(hovered || touch)),
@@ -1265,6 +1404,7 @@ class _UiSequencerState extends State<UiSequencer> {
                 muted: row.muted,
                 locked: row.locked,
                 lifted: lifted,
+                quiet: row.quiet,
                 ring: ring,
                 animate: context.uiAnimate,
               ),
@@ -1292,7 +1432,7 @@ class _UiSequencerState extends State<UiSequencer> {
           onDragCancel: () => _finish(cancelled: true),
           child: CustomPaint(
             painter: _LanePainter(
-              fill: selected ? t.selected.withValues(alpha: t.selected.a * 0.6) : null,
+              fill: selected ? t.selected : null,
               divider: t.borderSubtle,
               gridline: t.borderSubtle,
               gridlines: [for (final m in widget.markers) _x(m.at)],
@@ -1301,7 +1441,21 @@ class _UiSequencerState extends State<UiSequencer> {
           ),
         ),
       ),
-      if (lifted) ...[bar] else bar,
+      bar,
+      // Under the keyframes and the edges, or beside a bar too short to be pressed as well.
+      if (barsOnly && row.expandable)
+        Builder(builder: (context) {
+          const fold = uiMinTouchTarget;
+          final on = width >= fold * 2;
+          final after = left + width + _foldGap;
+          return Positioned(
+            left: on ? left : after + fold <= _gridW - _inset ? after : left - _foldGap - fold,
+            width: fold,
+            top: 0,
+            height: barH,
+            child: Semantics(expanded: row.expanded, child: _fold(t, row, width: fold, size: 16, color: on && selected ? t.primaryContrast : t.text)),
+          );
+        }),
       if (showEdges) ...[edge(true), edge(false)],
       for (final k in row.keyframes)
         Positioned(
@@ -1338,7 +1492,7 @@ class _UiSequencerState extends State<UiSequencer> {
                 onDragEnd: (_) => _finish(),
                 onDragCancel: () => _finish(cancelled: true),
                 child: Center(
-                  child: _Diamond(size: touch ? 14 : 10, selected: k.id == _keyframe, ring: ring),
+                  child: _Diamond(size: touch ? 14 : 10, selected: k.id == _keyframe, onFilled: selected, ring: ring),
                 ),
               ),
             ),
@@ -1565,15 +1719,23 @@ class _KindBadge extends StatelessWidget {
 /// The bar's box fills the lane; the visible bar is inset 5px top and bottom, so short rows don't
 /// shrink what has to be hit.
 class _BarVisual extends StatelessWidget {
-  const _BarVisual({required this.selected, required this.hovered, required this.muted, required this.locked, required this.lifted, required this.ring, required this.animate});
-  final bool selected, hovered, muted, locked, lifted, ring, animate;
+  const _BarVisual({required this.selected, required this.hovered, required this.muted, required this.locked, required this.lifted, required this.quiet, required this.ring, required this.animate});
+  final bool selected, hovered, muted, locked, lifted, quiet, ring, animate;
 
   @override
   Widget build(BuildContext context) {
     final t = context.ui;
     final r = BorderRadius.circular(context.uiTheme.radius(t.radiusSm));
-    final fill = uiMix(t.primary, lifted ? 0.48 : selected ? 0.38 : 0.22, t.surface);
-    final border = selected || hovered ? t.primary : t.primary.withValues(alpha: 0.55);
+    // Nothing to say: a thin line. What has to be hit around it stays as it is.
+    if (quiet && !selected && !hovered && !ring) {
+      return Opacity(
+        opacity: muted ? 0.45 : 1,
+        child: Center(child: Container(height: 3, decoration: BoxDecoration(color: t.textMuted.withValues(alpha: t.textMuted.a * 0.45), borderRadius: BorderRadius.circular(2)))),
+      );
+    }
+    // Pointing at a bar only deepens it a little; a filled bar is the selected one.
+    final fill = selected ? t.primary : uiMix(t.primary, hovered ? 0.30 : 0.22, t.surface);
+    final border = selected ? t.primary : t.primary.withValues(alpha: 0.55);
     Widget bar = Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Container(
@@ -1594,9 +1756,11 @@ class _BarVisual extends StatelessWidget {
 }
 
 class _Diamond extends StatelessWidget {
-  const _Diamond({required this.size, required this.selected, required this.ring});
+  const _Diamond({required this.size, required this.selected, required this.onFilled, required this.ring});
   final double size;
-  final bool selected, ring;
+
+  /// On a filled bar the one in use is told by its ring.
+  final bool selected, onFilled, ring;
 
   @override
   Widget build(BuildContext context) {
@@ -1604,12 +1768,12 @@ class _Diamond extends StatelessWidget {
     return Transform.rotate(
       angle: math.pi / 4,
       child: Container(
-        width: size,
-        height: size,
+        width: selected && onFilled ? size * 1.2 : size,
+        height: selected && onFilled ? size * 1.2 : size,
         decoration: BoxDecoration(
           color: selected ? t.primary : t.surface,
-          border: Border.all(color: t.primary, width: 1.5),
-          boxShadow: ring ? t.focusRing : null,
+          border: Border.all(color: selected && onFilled ? t.surface : t.primary, width: 1.5),
+          boxShadow: ring ? t.focusRing : selected && onFilled ? [BoxShadow(color: t.primary, spreadRadius: 2)] : null,
         ),
       ),
     );

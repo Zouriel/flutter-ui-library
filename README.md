@@ -270,6 +270,12 @@ from there (a hold button's tap confirm, `showUiConfirm`, `showUiModal`, `showUi
 palette) now use the app's navigator through `UiNavigatorScope` (`uiNavigatorOf(context)`), the given
 `navigatorKey` or the app's own. Angular has no navigator, so nothing changed there.
 
+**Canvas editor (0.132.0):** `UiFloatingToolbar(label:, anchor:, avoid:, items:)` holds the selected object's actions
+beside the design, `UiToolRail(tools:, more:, value:, onSelect:)` the tools with their names, and `UiFloatingPanel` can now
+dock left or right with a heading, collapse, resize and close. `UiTransformBox` and `UiPathEditor` keep their handles the same
+size at every `scale`; `UiScrubber` has `fit` and `thumbnails`, `UiSequencer` pictures, folding groups and quiet rows. See the
+showcase's Design tools › Editor.
+
 **Scroll story (0.131.0):** `UiScrollStory(lead:, visual:, steps: [...], onProgress:, step:, onStepChanged:)`
 inside a vertical scroll view scrolls words past a visual that stays put: side by side from 960 wide
 (`visualAtStart` swaps them), the visual pinned to the top with the steps under it when narrow. `onProgress`

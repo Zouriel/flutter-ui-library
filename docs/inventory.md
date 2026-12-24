@@ -1917,6 +1917,18 @@ Words that scroll past a visual that stays put; reports the position between pan
 - Outputs: `progress` (Flutter `onProgress`)
 - [x] Flutter port  - [x] widget tests  - [ ] golden/visual check  - [x] showcase
 
+### UiFloatingToolbar (component, `ui-floating-toolbar` / `[uiToolbarItem]`) (0.132)
+File: `toolbar/src/floating-toolbar.ts`  
+The selected object's few actions, beside the frame, above or below the object; what doesn't fit goes under More.  
+- Inputs: `label`, `anchor`, `avoid`, `orientation`, `bounds`, `below`, `gap`, `gapAbove`, `margin`, `quiet`
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+### UiToolRail (component, `ui-tool-rail`) (0.132)
+File: `toolbar/src/tool-rail.ts`  
+A row or column of tools, icon and name, with a More menu for what doesn't fit.  
+- Inputs: `label`, `tools`, `more`, `value`, `orientation`, `floating`, `moreLabel`; output `select` (Flutter `onSelect`)
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
 ### UiRowActions (component, `ui-row-actions`) (0.34)
 File: `table/src/table.ts`  
 `ui-row-actions` — a row's buttons space-2 apart at the end, wrapping when narrow.  

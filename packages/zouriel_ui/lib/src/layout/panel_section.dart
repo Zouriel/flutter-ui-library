@@ -3,7 +3,11 @@ import 'package:hugeicons/hugeicons.dart';
 
 import '../core/icon.dart';
 import '../core/interactive.dart';
+import '../overlay/tooltip.dart';
 import '../theme/theme.dart';
+
+/// How a [UiPanelSection] writes its title.
+enum UiTitleCase { upper, sentence }
 
 /// `ui-panel-section`: a compact, collapsible titled group for inspector and settings panels. Unlike
 /// an accordion it is built for controls: dense spacing, full-contrast content, and [actions] in the
@@ -24,7 +28,16 @@ class UiPanelSection extends StatefulWidget {
     this.badge,
     this.actions = const [],
     this.divider = true,
+    this.tip,
+    this.titleCase = UiTitleCase.upper,
   });
+
+  /// One short explanation behind a ? beside the title, shown on hover, focus and tap, so the panel needs no
+  /// paragraph (0.132.0).
+  final String? tip;
+
+  /// The title in capitals, or as it is written (0.132.0).
+  final UiTitleCase titleCase;
 
   final String title;
   final Widget child;
@@ -65,7 +78,8 @@ class _UiPanelSectionState extends State<UiPanelSection> {
     final t = context.ui;
     final touch = uiTouchPlatform(context);
     final headH = touch ? uiMinTouchTarget : t.sizeLg;
-    final titleStyle = context.uiText.label.copyWith(fontSize: 12, height: 1, letterSpacing: 12 * 0.04, color: t.text);
+    final upper = widget.titleCase == UiTitleCase.upper;
+    final titleStyle = context.uiText.label.copyWith(fontSize: upper ? 12 : 13, height: 1, letterSpacing: upper ? 12 * 0.04 : 0, color: t.text);
 
     Widget heading(UiStates s) {
       return AnimatedContainer(
@@ -84,7 +98,7 @@ class _UiPanelSectionState extends State<UiPanelSection> {
               curve: t.easeStandard,
               child: UiIcon(HugeIcons.strokeRoundedArrowRight01, size: 12, color: t.textMuted, matchTextDirection: true),
             ),
-          Flexible(child: Text(widget.title.toUpperCase(), style: titleStyle, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          Flexible(child: Text(upper ? widget.title.toUpperCase() : widget.title, style: titleStyle, maxLines: 1, overflow: TextOverflow.ellipsis)),
           if (widget.badge != null)
             Container(
               padding: EdgeInsets.symmetric(horizontal: t.space1),
@@ -110,6 +124,7 @@ class _UiPanelSectionState extends State<UiPanelSection> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         Row(children: [
           Expanded(child: head),
+          if (widget.tip != null) _Tip(text: widget.tip!, label: uiFormatString(context.uiStrings.aboutTitle, {'title': widget.title})),
           if (widget.actions.isNotEmpty)
             Padding(padding: EdgeInsetsDirectional.only(end: t.space2), child: Row(mainAxisSize: MainAxisSize.min, spacing: t.space1, children: widget.actions)),
         ]),
@@ -123,6 +138,47 @@ class _UiPanelSectionState extends State<UiPanelSection> {
             ),
           ),
       ]),
+    );
+  }
+}
+
+/// The ? beside a section's title.
+class _Tip extends StatefulWidget {
+  const _Tip({required this.text, required this.label});
+  final String text, label;
+
+  @override
+  State<_Tip> createState() => _TipState();
+}
+
+class _TipState extends State<_Tip> {
+  bool _focused = false, _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.ui;
+    return UiTooltip(
+      message: widget.text,
+      showOnTap: true,
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.help,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          onShowHoverHighlight: (v) => setState(() => _hovered = v),
+          child: UiTouchTarget(
+            minSize: uiTouchPlatform(context) ? const Size(uiMinTouchTarget, uiMinTouchTarget) : const Size(24, 24),
+            child: Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: uiFocusRing(t, show: _focused)),
+              child: UiIcon(HugeIcons.strokeRoundedHelpCircle, size: 14, color: _hovered ? t.text : t.textMuted),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

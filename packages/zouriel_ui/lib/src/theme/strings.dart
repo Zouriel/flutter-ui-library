@@ -27,6 +27,10 @@ class UiStrings {
     this.nextMonth = 'Next month',
     this.chooseDate = 'Choose a date',
     this.moreActions = 'More actions',
+    this.more = 'More',
+    this.collapse = 'Collapse',
+    this.expand = 'Expand',
+    this.aboutTitle = 'About {title}',
     this.uploadLabel = 'Tap to upload',
     this.uploadHint = 'or drag & drop',
     this.uploadReplace = 'Tap to change',
@@ -259,6 +263,10 @@ class UiStrings {
     nextMonth: 'ދެން އޮތް މަސް',
     chooseDate: 'ތާރީޚެއް ހޮވާ',
     moreActions: 'އިތުރު ކަންކަން',
+    more: 'އިތުރު',
+    collapse: 'ކުޑަކުރޭ',
+    expand: 'ބޮޑުކުރޭ',
+    aboutTitle: '{title}އާ ބެހޭ މަޢުލޫމާތު',
     uploadLabel: 'ފިތާލާ އަޕްލޯޑް ކުރޭ',
     uploadHint: 'ނުވަތަ ދަމައިގެން ލާ',
     uploadReplace: 'ފިތާލާ ބަދަލު ކުރޭ',
@@ -507,6 +515,18 @@ class UiStrings {
 
   /// The split button's menu button.
   final String moreActions;
+
+  /// The button for what doesn't fit (0.132.0): a floating toolbar, a tool rail.
+  final String more;
+
+  /// Fold a panel to its header (0.132.0).
+  final String collapse;
+
+  /// Unfold it (0.132.0).
+  final String expand;
+
+  /// A panel section's ? button ({title}) (0.132.0).
+  final String aboutTitle;
 
   /// File upload: the action, in bold ("Tap" on a phone, where the web says "Click").
   final String uploadLabel;
@@ -1152,6 +1172,10 @@ class UiStrings {
     String? nextMonth,
     String? chooseDate,
     String? moreActions,
+    String? more,
+    String? collapse,
+    String? expand,
+    String? aboutTitle,
     String? uploadLabel,
     String? uploadHint,
     String? uploadReplace,
@@ -1379,6 +1403,10 @@ class UiStrings {
         nextMonth: nextMonth ?? this.nextMonth,
         chooseDate: chooseDate ?? this.chooseDate,
         moreActions: moreActions ?? this.moreActions,
+        more: more ?? this.more,
+        collapse: collapse ?? this.collapse,
+        expand: expand ?? this.expand,
+        aboutTitle: aboutTitle ?? this.aboutTitle,
         uploadLabel: uploadLabel ?? this.uploadLabel,
         uploadHint: uploadHint ?? this.uploadHint,
         uploadReplace: uploadReplace ?? this.uploadReplace,
@@ -1608,6 +1636,10 @@ class UiStrings {
         'nextMonth': nextMonth,
         'chooseDate': chooseDate,
         'moreActions': moreActions,
+        'more': more,
+        'collapse': collapse,
+        'expand': expand,
+        'aboutTitle': aboutTitle,
         'uploadLabel': uploadLabel,
         'uploadHint': uploadHint,
         'uploadReplace': uploadReplace,

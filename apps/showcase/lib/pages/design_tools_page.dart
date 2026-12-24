@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../docs/doc.dart';
+import 'editor_section.dart';
 
 /// The pieces of a visual editor: transform box, path editor and helpers, image editor, sequencer, scrubber.
 class DesignToolsPage extends StatelessWidget {
@@ -18,7 +19,7 @@ class DesignToolsPage extends StatelessWidget {
       lead: 'The pieces of a visual editor, as used by the invites.blog designer: handles for placing things on a stage, a vector '
           'editor for drawing and reshaping outlines, a timeline for when things move, and a scrubber for phones. Built for tablets '
           'and touch first (48dp handles, pinch to zoom), and still usable on a phone.',
-      children: [_TransformSection(), _PathEditorSection(), _ImageEditorSection(), _HelpersSection(), _SequencerSection(), _ScrubberSection()],
+      children: [EditorSection(), _TransformSection(), _PathEditorSection(), _ImageEditorSection(), _HelpersSection(), _SequencerSection(), _ScrubberSection()],
     );
   }
 }
@@ -102,7 +103,9 @@ class _TransformSectionState extends State<_TransformSection> {
           '    onTransformEnd: (b) => history.commit(b),         // once\n  ),\n  UiSnapGuides(guides: guides),\n])',
       api: const [
         ApiRow('box', 'UiBox', 'x, y, w, h and rotate (degrees) in stage units.'),
-        ApiRow('scale', 'double', 'Layout pixels per stage unit. Pointer movement is measured in the stage\'s own space, so a zoomed stage needs nothing more.', def: '1'),
+        ApiRow('scale', 'double', 'Layout pixels per stage unit.', def: '1'),
+        ApiRow('pointerScale', 'double?', 'Screen pixels per unit when the stage is itself drawn scaled (a Transform, a UiCanvasViewport). The line, handles, knob and their hit areas keep their size on screen at any value (0.132.0). Falls back to scale.'),
+        ApiRow('lineColor / lineWidth', 'Color? / double', 'The outline (0.132.0).', def: 'a soft primary / 1'),
         ApiRow('resizable / rotatable', 'bool', 'Show the resize handles / the rotation knob.', def: 'true'),
         ApiRow('lockAspect', 'bool', 'Always keep proportions (Shift does it per drag).', def: 'false'),
         ApiRow('minSize', 'double', 'Smallest width and height, in units.', def: '4'),
@@ -474,9 +477,14 @@ class _PathEditorSectionState extends State<_PathEditorSection> {
         ApiRow('straightLine', 'bool', 'Draw mode: every press after the first strokes straight from where the last stroke ended, as Shift-click does (a "straight line" button for phones). Shift + drag goes straight to where the drag starts, then on freehand in the same stroke.', def: 'false'),
         ApiRow('loupe', 'bool', 'Draw mode: while a finger paints, a round magnifier beside it shows what is under the fingertip at twice the zoom, with the brush outline in the middle; up and to the left of the finger, flipping side near an edge. Never for a mouse or pen.', def: 'true'),
         ApiRow('showArtboard / label', 'bool / String', 'Draw the artboard; accessible name.', def: "true / 'Shape editor'"),
+        ApiRow('box', 'UiBox?', 'In place (0.132.0): the surface lies over this box of your own stage (position, size and turn, in stage units), transparent and without chrome, and the stage does the panning and zooming. Null: the editor in its own view.'),
+        ApiRow('scale / pointerScale', 'double / double?', 'In place: layout px and screen px per stage unit, as on UiTransformBox. Points, handles and lines keep their size on screen.', def: '1 / null'),
+        ApiRow('paint', 'bool?', "In place: draw the items' fills; null or false leaves only the outline and its points over your own drawing."),
       ],
       callbacks: const [
         ApiRow('onItemsChanged', 'ValueChanged<List<UiPathItem>>?', 'A finished edit: the whole list, for the host to keep (and undo).'),
+        ApiRow('onItemsPreview', 'ValueChanged<List<UiPathItem>?>?', 'In place: the items as a gesture has them now, for your own drawing to follow; null when it ends (0.132.0).'),
+        ApiRow('onEmptyTap', 'ValueChanged<Offset>?', 'In place: a tap outside every item and point (global position), usually the way out (0.132.0).'),
         ApiRow('onStroke', 'ValueChanged<UiInkStroke>?', 'A finished draw-mode stroke: samples, brush, painted pieces and the snapped shape, if any.'),
         ApiRow('onPointTap', 'ValueChanged<UiPointRef>?', 'A point was tapped (not dragged), e.g. to pick ends to join.'),
         ApiRow('onPenDetected / onPenCountChanged', 'callbacks', 'A pen touched the surface for the first time; points the pen has placed so far.'),
@@ -572,6 +580,7 @@ class _SequencerSection extends StatefulWidget {
 }
 
 class _SequencerSectionState extends State<_SequencerSection> {
+  static const _picture = AssetImage('assets/demo/sunset.jpg');
   static const _markers = [
     UiSequencerMarker(at: 0, label: 'Intro'),
     UiSequencerMarker(at: 300, label: 'Story'),
@@ -579,11 +588,12 @@ class _SequencerSectionState extends State<_SequencerSection> {
     UiSequencerMarker(at: 860, label: 'RSVP'),
   ];
   List<UiSequencerRow> _rows = const [
-    UiSequencerRow(id: 'title', label: 'Title', kind: 'Text', start: 0, end: 320, keyframes: [UiSequencerKeyframe(id: 't1', at: 0, label: 'In'), UiSequencerKeyframe(id: 't2', at: 0.8, label: 'Out')]),
-    UiSequencerRow(id: 'photo', label: 'Couple photo', kind: 'Image', start: 120, end: 640, keyframes: [UiSequencerKeyframe(id: 'p1', at: 0.3, label: 'Zoom')]),
+    UiSequencerRow(id: 'hero', label: 'Opening', kind: 'Group', start: 0, end: 640, expandable: true, expanded: true),
+    UiSequencerRow(id: 'title', depth: 1, label: 'Title', kind: 'Text', start: 0, end: 320, keyframes: [UiSequencerKeyframe(id: 't1', at: 0, label: 'In'), UiSequencerKeyframe(id: 't2', at: 0.8, label: 'Out')]),
+    UiSequencerRow(id: 'photo', depth: 1, label: 'Couple photo', kind: 'Image', start: 120, end: 640, keyframes: [UiSequencerKeyframe(id: 'p1', at: 0.3, label: 'Zoom')]),
     UiSequencerRow(id: 'map', label: 'Venue map', kind: 'Map', start: 560, end: 900),
     UiSequencerRow(id: 'rsvp', label: 'RSVP button', kind: 'Button', start: 820, end: 1000, fixed: true),
-    UiSequencerRow(id: 'bg', label: 'Background', kind: 'Shape', start: 0, end: 1000, locked: true),
+    UiSequencerRow(id: 'bg', label: 'Background', kind: 'Shape', start: 0, end: 1000, quiet: true),
   ];
   double _playhead = 180;
   double _zoom = 1;
@@ -604,23 +614,33 @@ class _SequencerSectionState extends State<_SequencerSection> {
       setState(() => _rows = [for (final r in _rows) r.id == rowId ? r.copyWith(keyframes: [for (final k in r.keyframes) if (k.id != keyframeId) k]) : r]);
 
   void _reorder(String id, int to) => setState(() {
-        final list = [..._rows];
-        final row = list.firstWhere((r) => r.id == id);
-        list.remove(row);
-        list.insert(to.clamp(0, list.length), row);
+        final shown = [..._shown];
+        final row = shown.firstWhere((r) => r.id == id);
+        shown.remove(row);
+        // Counted in the rows that show, so placed by the one it lands before.
+        final before = to < shown.length ? shown[to] : null;
+        final list = [..._rows]..remove(row);
+        list.insert(before == null ? list.length : list.indexOf(before), row);
         _rows = list;
       });
+
+  /// Folded, the group's rows are left out of what the sequencer is given.
+  List<UiSequencerRow> get _shown {
+    final open = _rows.firstWhere((r) => r.expandable).expanded;
+    return open ? _rows : [for (final r in _rows) if (r.depth == 0) r];
+  }
 
   void _toggle(String id, {required bool mute}) =>
       setState(() => _rows = [for (final r in _rows) r.id == id ? (mute ? r.copyWith(muted: !r.muted) : r.copyWith(locked: !r.locked)) : r]);
 
   Widget _seq({required bool labels, required bool narrow}) => UiSequencer(
-        rows: _rows,
+        rows: _shown,
+        thumbnails: labels ? const [_picture, _picture, null, _picture, _picture, _picture, _picture, _picture] : const [],
         length: labels ? 1000 : _length,
         markers: _markers,
         showLabels: labels,
         compact: narrow,
-        labelWidth: narrow ? 140 : 240,
+        labelWidth: narrow ? 160 : 240,
         rowHeight: labels ? 34 : 30,
         end: labels ? null : _end,
         endDraggable: !labels,
@@ -638,6 +658,7 @@ class _SequencerSectionState extends State<_SequencerSection> {
         onRowReorder: _reorder,
         onMuteToggle: (id) => _toggle(id, mute: true),
         onLockToggle: (id) => _toggle(id, mute: false),
+        onRowToggle: (id) => setState(() => _rows = [for (final r in _rows) r.id == id ? r.copyWith(expanded: !r.expanded) : r]),
         onEndChange: (e, isFinal) => setState(() {
           _end = e.clamp(50, 4000);
           // Pulled to the edge: the timeline grows so the End keeps following.
@@ -668,7 +689,7 @@ class _SequencerSectionState extends State<_SequencerSection> {
           'name (with hide and lock), hold it to lift it and drag it along or up and down, swipe to scroll, pinch to zoom. compact '
           'keeps only the grip, name and visibility toggle for narrow screens. It reports every change and mutates nothing.',
       demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space2, children: [
-        frame(_seq(labels: true, narrow: narrow), 230),
+        frame(_seq(labels: true, narrow: narrow), 310),
         UiText('Playhead: ${_playhead.round()}', variant: UiTextVariant.caption),
         SizedBox(height: t.space2),
         UiText('Bars only: tap a bar for its name, hold it to drag it anywhere, pinch to zoom. Past the End is shaded; drag the End '
@@ -680,7 +701,7 @@ class _SequencerSectionState extends State<_SequencerSection> {
           '  onRangeChange: (c) => setState(() => rows = applyRange(rows, c)),\n'
           '  onKeyframeChange: (c) => setState(() => rows = applyKeyframe(rows, c)),\n)',
       api: const [
-        ApiRow('rows', 'List<UiSequencerRow>', 'id, label, start, end, keyframes (at 0..1 within the bar), depth, muted, locked, kind, fixed (no trim edges).'),
+        ApiRow('rows', 'List<UiSequencerRow>', 'id, label, start, end, keyframes (at 0..1 within the bar), depth, muted, locked, kind, fixed (no trim edges). Since 0.132.0: quiet (a thin neutral line until selected or hovered), expandable and expanded (an arrow that folds it).'),
         ApiRow('length / markers', 'double / List<UiSequencerMarker>', 'Timeline length in units; ruler markers (also snap targets).', def: '100 / []'),
         ApiRow('showLabels / compact', 'bool', 'Off: bars only, names on tap. compact: grip, name and visibility toggle only.', def: 'true / false'),
         ApiRow('end / endDraggable / endLabel', 'double? / bool / String', 'Where the content ends (the rest is shaded); give the End a grip.'),
@@ -689,13 +710,15 @@ class _SequencerSectionState extends State<_SequencerSection> {
         ApiRow('snapPixels / keyStep', 'double', 'Snap distance in px; keyboard step as a fraction of length.', def: '6 / 0.01'),
         ApiRow('reorderable / maxZoom', 'bool / double', 'Rows reorder by their grip; largest zoom.', def: 'true / 16'),
         ApiRow('playhead / zoom', 'double, with on...Changed', 'Playhead in units; 1 fits the width, larger zooms in and scrolls.'),
-        ApiRow('selectedRowId / selectedKeyframeId', 'String?, with on...Changed', 'The selected bar and diamond.'),
+        ApiRow('selectedRowId / selectedKeyframeId', 'String?, with on...Changed', 'The selected bar and diamond. A row chosen from outside is scrolled to the nearest edge (0.132.0).'),
+        ApiRow('thumbnails', 'List<ImageProvider?>', 'Pictures of what the timeline shows, evenly spaced over the length, as one film under the ruler: it zooms and scrolls sideways with the bars and scrubs; null is a quiet placeholder (0.132.0).', def: '[]'),
       ],
       callbacks: const [
         ApiRow('onRangeChange', 'UiSequencerRangeChange', 'A bar moved or trimmed; isFinal once, on release.'),
         ApiRow('onKeyframeChange', 'UiSequencerKeyframeChange', 'A diamond retimed; isFinal once, on release.'),
         ApiRow('onKeyframeDelete / onKeyframeMenu', '(rowId, keyframeId) / UiSequencerKeyframeRef', 'Delete on a focused diamond; its menu was asked for, and where.'),
-        ApiRow('onRowReorder', '(rowId, toIndex)', 'A row was dropped at a new index.'),
+        ApiRow('onRowReorder', '(rowId, toIndex)', 'A row was dropped at a new index, counted in the rows given.'),
+        ApiRow('onRowToggle', 'ValueChanged<String>', 'The arrow of an expandable row was pressed: leave its rows out, or put them back (0.132.0).'),
         ApiRow('onMuteToggle / onLockToggle', 'ValueChanged<String>', 'The eye or lock button of a row.'),
         ApiRow('onScrub / onEndChange', 'double / (end, isFinal)', 'A tap on a lane or the ruler moved the playhead; the End was dragged or keyed.'),
       ],
@@ -764,6 +787,7 @@ class _ScrubberSectionState extends State<_ScrubberSection> {
           onLongPress: () => setState(() => _presses++),
         ),
         Text('Long presses: $_presses', style: context.uiText.code.copyWith(fontSize: t.fontSizeSm, color: t.textMuted)),
+        UiScrubber(length: 3376, fit: true, markers: _markers, end: 2600, value: _at, onChanged: (v) => setState(() => _at = v), label: 'The whole length at once'),
       ]),
       code: 'UiScrubber(\n  length: 3376,\n  markers: markers,\n  ticks: ticks,\n  value: at,\n  onChanged: (v) => setState(() => at = v),\n'
           '  zoom: zoom,\n  onZoomChanged: (z) => setState(() => zoom = z),\n  onLongPress: openTimeline,\n)',
@@ -774,6 +798,8 @@ class _ScrubberSectionState extends State<_ScrubberSection> {
         ApiRow('minZoom / maxZoom', 'double', 'Pinch limits.', def: '0.02 / 4'),
         ApiRow('markers / ticks / lanes', 'lists', 'Labelled sections; points of interest (keyframes); layers as thin stacked lines.'),
         ApiRow('end', 'double?', 'Where the content ends; shaded after.'),
+        ApiRow('fit', 'bool', 'The whole length fits the width and the playhead moves over it: a press jumps there, a drag follows the finger; zoom does not apply (0.132.0).', def: 'false'),
+        ApiRow('thumbnails', 'List<ImageProvider?>', 'Pictures along the strip as one film, evenly spaced over the length, behind the lanes; null is a quiet placeholder (0.132.0).', def: '[]'),
         ApiRow('label / valueText', 'String', 'Slider name and spoken value.', def: "'Position' / ''"),
       ],
       callbacks: const [

@@ -59,6 +59,8 @@ class UiChoiceGrid<T> extends StatefulWidget {
     this.minTile = 88,
     this.tileBuilder,
     this.align = UiChoiceAlign.start,
+    this.tileRatio = 1.4,
+    this.draggable = false,
   });
 
   final List<UiChoice<T>> options;
@@ -73,7 +75,14 @@ class UiChoiceGrid<T> extends StatefulWidget {
   /// Narrowest a tile may get, in logical pixels.
   final double minTile;
 
-  /// Draws the art above a tile's label, in a 1.4:1 box.
+  /// Shape of the art box, width over height (0.132.0): 1 for square swatches, below 1 for tall ones.
+  final double tileRatio;
+
+  /// A long press lifts a tile as a [LongPressDraggable] carrying its [UiChoice], for a [DragTarget] elsewhere; a
+  /// disabled tile stays put (0.132.0). The web `dragType`.
+  final bool draggable;
+
+  /// Draws the art above a tile's label, in a box of [tileRatio].
   final Widget Function(BuildContext context, UiChoice<T> item, bool selected)? tileBuilder;
 
   /// [UiChoiceAlign.center] centres a compact tile's label and description, across and down (tiles
@@ -165,7 +174,7 @@ class _UiChoiceGridState<T> extends State<UiChoiceGrid<T>> with UiRovingFocus<Ui
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: gap,
                       children: [
-                        for (final i in s.items.skip(r).take(cols)) SizedBox(width: tileW, child: _tile(context, i)),
+                        for (final i in s.items.skip(r).take(cols)) SizedBox(width: tileW, child: _tile(context, i, tileW)),
                       ],
                     ),
                   ),
@@ -177,14 +186,14 @@ class _UiChoiceGridState<T> extends State<UiChoiceGrid<T>> with UiRovingFocus<Ui
     );
   }
 
-  Widget _tile(BuildContext context, int i) {
+  Widget _tile(BuildContext context, int i, double width) {
     final t = context.ui;
     final item = widget.options[i];
     final on = item.value == widget.value;
     final art = widget.tileBuilder;
     final rounded = context.uiTheme.config.radius;
     final r = rounded ? t.radius : 0.0;
-    return UiInteractive(
+    final choice = UiInteractive(
       focusNode: rovingNode(i),
       enabled: _usable(i),
       onTap: _usable(i) ? () => _choose(i) : null,
@@ -229,7 +238,7 @@ class _UiChoiceGridState<T> extends State<UiChoiceGrid<T>> with UiRovingFocus<Ui
             children: [
               if (art != null)
                 AspectRatio(
-                  aspectRatio: 1.4,
+                  aspectRatio: widget.tileRatio,
                   child: Container(
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(color: t.surfaceSubtle, borderRadius: BorderRadius.circular(math.max(0, r - 2))),
@@ -292,6 +301,23 @@ class _UiChoiceGridState<T> extends State<UiChoiceGrid<T>> with UiRovingFocus<Ui
           ),
         );
       },
+    );
+    if (!widget.draggable) return choice;
+    return LongPressDraggable<UiChoice<T>>(
+      data: item,
+      maxSimultaneousDrags: _usable(i) ? 1 : 0,
+      feedback: Opacity(
+        opacity: 0.85,
+        child: Container(
+          width: width,
+          padding: EdgeInsets.all(t.space2),
+          decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(r), boxShadow: t.shadow2),
+          child: art == null
+              ? Text(item.label, style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, color: t.text))
+              : AspectRatio(aspectRatio: widget.tileRatio, child: Center(child: art(context, item, on))),
+        ),
+      ),
+      child: choice,
     );
   }
 }

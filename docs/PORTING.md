@@ -1914,3 +1914,20 @@ side has no code change; the version is bumped to keep both libraries on the sam
 - CSS variables are parameters: `pinTop`, `visualFraction` (.56), `breakpoint` (960). The view is the scroll view's own
   height, so there is no `--ui-scroll-story-view`.
 - The web marks the step being read with `data-active`; here `onStepChanged` says which it is.
+
+## Canvas editor pieces (0.132.0)
+
+- `UiFloatingToolbar`, `UiToolRail` are the web's `ui-floating-toolbar`, `ui-tool-rail`. A toolbar's content is a list of
+  `UiToolbarItem(label, child, group, keepOpen)` instead of `[uiToolbarItem]` children. `uiPlaceToolbar` is the shared
+  placement, tested with the web's numbers. Both, and `UiFloatingPanel`, go in the host's `Stack`.
+- One Tab stop per bar: `UiRovingGroup` is a traversal policy, since there is no `tabindex`. A field or slider in the bar
+  keeps the arrows.
+- A finger's target is 48 here (44 on the web), so a bar or rail is a little longer on a phone.
+- `UiTransformBox` and `UiPathEditor`: handles keep their size through `scale`, as on the web. Flutter only hit-tests inside
+  a parent's bounds, so put them in the stage's own `Stack` (box moved by the pan) rather than inside the zoomed design;
+  the showcase's Editor demo does.
+- The web's cursor sheet and its animated `ui-snap-guides` avoid page-wide style and layout work that Flutter doesn't have.
+- `UiTooltipSide` is the web's `UI_TOOLTIP_POSITION`; `show: false` keeps tooltips shut where names are written out.
+- `UiSequencer`: `thumbnails` are `ImageProvider`s, `onRowToggle` the web's `(rowToggle)`. The arrow on a bar is 48 wide.
+- `UiChoiceGrid.draggable` is the web's `dragType`: a `LongPressDraggable` carrying the `UiChoice`, as `UiImagePicker` has.
+- `ui-search-input` suggestions (0.118 on the web), and so the 0.132 fix for answers that arrive late, are still owed here.

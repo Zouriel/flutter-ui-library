@@ -128,7 +128,8 @@ class _OverlaysPageState extends State<OverlaysPage> {
 )''',
           api: const [
             ApiRow('message', 'String', 'The text. Empty shows nothing.'),
-            ApiRow('position', 'UiTooltipPosition', 'Preferred side: top, bottom, left, right. The opposite side is used when this one has no room.', def: 'top'),
+            ApiRow('position', 'UiTooltipPosition?', 'Preferred side: top, bottom, left, right. The opposite side is used when this one has no room. Left out inside a vertical UiFloatingToolbar, it opens beside the bar (0.132.0; UiTooltipSide does the same for your own column of buttons).', def: 'top'),
+            ApiRow('showOnTap', 'bool', 'Open on a tap too, for a control that is there only to explain something (0.132.0).', def: 'false'),
             ApiRow('touchDuration', 'Duration', 'How long it stays after a long-press ends.', def: '1500ms'),
             ApiRow('child', 'Widget', 'What it describes; a single control.'),
           ],

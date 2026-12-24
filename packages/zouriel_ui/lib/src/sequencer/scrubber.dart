@@ -56,7 +56,9 @@ const int _maxLaneRows = 6;
 /// Packs lanes into as few rows as they need, the way a video editor stacks clips: a lane that
 /// doesn't overlap another shares its row. At most six rows fit the strip readably; past that, rows
 /// are reused in turn.
-UiScrubberLaneRows uiPackScrubberLanes(List<UiScrubberLane> lanes) {
+///
+/// Over pictures ([film], 0.132.0) they are thin lines along the bottom: the pictures are what is looked at.
+UiScrubberLaneRows uiPackScrubberLanes(List<UiScrubberLane> lanes, {bool film = false}) {
   final ends = <double>[];
   final rows = <int>[];
   for (final l in lanes) {
@@ -70,6 +72,7 @@ UiScrubberLaneRows uiPackScrubberLanes(List<UiScrubberLane> lanes) {
     rows.add(row);
   }
   final count = math.min(_maxLaneRows, math.max(1, ends.length));
+  if (film) return UiScrubberLaneRows(height: 10, tops: [for (final r in rows) 100 - 14.0 * (count - (r % count))]);
   final height = math.min(30.0, 100 / count - (count > 1 ? 4 : 0));
   final gap = count > 1 ? (100 - height * count) / (count - 1) : 0.0;
   double top(int row) => count == 1 ? 50 - height / 2 : (row % count) * (height + gap);
@@ -95,6 +98,9 @@ const double _pressSlop = 8;
 /// pixels per unit). With a mouse, drag or use the wheel. Holding still emits [onLongPress] (for
 /// opening the full timeline) and puts the playhead back. As a slider it takes the arrow keys
 /// (Shift for bigger steps), Page Up/Down and Home/End.
+///
+/// [thumbnails] draws pictures along it as one film, behind the lanes. [fit] shows the whole length at once, with the
+/// playhead moving over it: a press jumps there and a drag follows the finger (0.132.0).
 class UiScrubber extends StatefulWidget {
   const UiScrubber({
     super.key,
@@ -113,7 +119,15 @@ class UiScrubber extends StatefulWidget {
     this.maxZoom = 4,
     this.onSettle,
     this.onLongPress,
+    this.thumbnails = const [],
+    this.fit = false,
   });
+
+  /// Pictures along the strip, evenly spaced over [length]; null for one that isn't drawn yet (0.132.0).
+  final List<ImageProvider?> thumbnails;
+
+  /// The whole length fits the width, and the playhead moves over it; [zoom] doesn't apply (0.132.0).
+  final bool fit;
 
   /// Position under the playhead, 0 … [length].
   final double value;
@@ -151,6 +165,10 @@ class UiScrubber extends StatefulWidget {
 class _UiScrubberState extends State<UiScrubber> with SingleTickerProviderStateMixin {
   late double _value = widget.value;
   late double _zoom = widget.zoom;
+  double _width = 0;
+
+  /// Px per unit as drawn.
+  double get _scale => widget.fit ? math.max(1e-6, _width / math.max(1e-6, widget.length)) : _zoom;
   bool _dragging = false;
   bool _pressing = false;
   bool _focused = false;
@@ -234,6 +252,8 @@ class _UiScrubberState extends State<UiScrubber> with SingleTickerProviderStateM
       });
       _pressTimer?.cancel();
       _pressTimer = Timer(_longPress, _firePress);
+      // Fitted, a press goes straight to where it lands.
+      if (widget.fit) _set(e.localPosition.dx / _scale);
     } else {
       _clearPress();
     }
@@ -293,7 +313,10 @@ class _UiScrubberState extends State<UiScrubber> with SingleTickerProviderStateM
     if (_pressFired) return;
     if (d.pointerCount != _pointers) _rebase(d.pointerCount, d.focalPoint.dx, d.scale);
     _maxPointers = math.max(_maxPointers, d.pointerCount);
-    if (d.pointerCount >= 2) {
+    if (widget.fit) {
+      // The playhead is what the finger holds.
+      if (d.pointerCount == 1) _set(d.localFocalPoint.dx / _scale);
+    } else if (d.pointerCount >= 2) {
       _setZoom(_startZoom * d.scale / _baseScale);
     } else {
       // Content follows the finger: dragging left moves forward.
@@ -305,7 +328,7 @@ class _UiScrubberState extends State<UiScrubber> with SingleTickerProviderStateM
     final wasPinch = _maxPointers >= 2;
     _pointers = 0;
     if (_pressFired) return;
-    if (wasPinch) {
+    if (wasPinch || widget.fit) {
       _settle();
       return;
     }
@@ -342,7 +365,7 @@ class _UiScrubberState extends State<UiScrubber> with SingleTickerProviderStateM
     GestureBinding.instance.pointerSignalResolver.register(e, (event) {
       final s = event as PointerScrollEvent;
       final delta = s.scrollDelta.dx.abs() > s.scrollDelta.dy.abs() ? s.scrollDelta.dx : s.scrollDelta.dy;
-      _set(_value + delta / _zoom);
+      _set(_value + delta / _scale);
       _wheelTimer?.cancel();
       _wheelTimer = Timer(const Duration(milliseconds: 150), () {
         if (mounted) widget.onSettle?.call(_value);
@@ -377,24 +400,50 @@ class _UiScrubberState extends State<UiScrubber> with SingleTickerProviderStateM
     final small = widget.length / 100;
     String spoken(double v) => v.round().toString();
 
+    final film = widget.thumbnails.isNotEmpty;
     Widget strip = LayoutBuilder(builder: (context, c) {
-      return CustomPaint(
+      _width = c.maxWidth;
+      final paint = CustomPaint(
         size: Size(c.maxWidth, height),
         painter: _ScrubberPainter(
           tokens: t,
           value: _value,
-          zoom: _zoom,
+          zoom: _scale,
+          fit: widget.fit,
+          film: film,
           length: widget.length,
           markers: sorted,
           ticks: widget.ticks,
           lanes: widget.lanes,
-          packing: uiPackScrubberLanes(widget.lanes),
+          packing: uiPackScrubberLanes(widget.lanes, film: film),
           end: widget.end,
-          labelStyle: labelStyle,
+          labelStyle: film ? labelStyle.copyWith(color: t.text) : labelStyle,
           pressing: _pressing,
           direction: Directionality.of(context),
         ),
       );
+      if (!film) return paint;
+      return Stack(children: [
+        Positioned(
+          left: widget.fit ? 0 : c.maxWidth / 2 - _value * _scale,
+          top: 0,
+          bottom: 0,
+          width: math.max(0, widget.length * _scale),
+          child: ClipRRect(
+            borderRadius: r,
+            child: Row(textDirection: TextDirection.ltr, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final picture in widget.thumbnails)
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(gradient: LinearGradient(colors: [t.border.withValues(alpha: 0), t.border, t.border.withValues(alpha: 0)])),
+                    child: picture == null ? null : Image(image: picture, fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+        paint,
+      ]);
     });
 
     strip = Listener(
@@ -421,7 +470,7 @@ class _UiScrubberState extends State<UiScrubber> with SingleTickerProviderStateM
       onIncrease: () => _key(_ScrubKey.up),
       onDecrease: () => _key(_ScrubKey.down),
       child: FocusableActionDetector(
-        mouseCursor: _dragging ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
+        mouseCursor: widget.fit ? (_dragging ? SystemMouseCursors.resizeColumn : SystemMouseCursors.click) : _dragging ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
         onShowFocusHighlight: (v) => setState(() => _focused = v),
         shortcuts: const {
           SingleActivator(LogicalKeyboardKey.arrowRight): _ScrubIntent(_ScrubKey.up),
@@ -476,7 +525,12 @@ class _ScrubberPainter extends CustomPainter {
     required this.labelStyle,
     required this.pressing,
     required this.direction,
+    this.fit = false,
+    this.film = false,
   });
+
+  /// The strip stays and the playhead moves; pictures lie behind it.
+  final bool fit, film;
 
   final UiTokens tokens;
   final double value, zoom, length;
@@ -492,9 +546,9 @@ class _ScrubberPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final t = tokens;
-    final offset = size.width / 2 - value * zoom;
+    final offset = fit ? 0.0 : size.width / 2 - value * zoom;
     // The track sits 6px in from the top and bottom, like the web `.track`.
-    const inset = 6.0;
+    final inset = fit || film ? 0.0 : 6.0;
     final top = inset, bottom = size.height - inset, trackH = bottom - top;
     double x(double units) => offset + units * zoom;
 
@@ -506,6 +560,7 @@ class _ScrubberPainter extends CustomPainter {
       final l = lanes[i];
       final color = l.selected ? t.primary : uiMix(t.primary, 0.42, t.surface);
       final rect = Rect.fromLTWH(x(l.start), top + trackH * packing.tops[i] / 100, math.max(2, (l.end - l.start) * zoom), math.max(1.5, trackH * packing.height / 100));
+      if (film) canvas.drawRRect(RRect.fromRectAndRadius(rect.inflate(1), const Radius.circular(3)), Paint()..color = t.surface.withValues(alpha: 0.6));
       canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(2)), Paint()..color = l.muted ? color.withValues(alpha: color.a * 0.35) : color);
     }
 
@@ -538,7 +593,7 @@ class _ScrubberPainter extends CustomPainter {
       final mEnd = i + 1 < markers.length ? markers[i + 1].at : length;
       if (mEnd <= m.at) continue;
       final rect = Rect.fromLTRB(x(m.at), top, x(mEnd), bottom);
-      canvas.drawRect(rect, Paint()..color = uiMix(t.primary, i.isOdd ? 0.18 : 0.10, t.surface));
+      if (!film) canvas.drawRect(rect, Paint()..color = uiMix(t.primary, i.isOdd ? 0.18 : 0.10, t.surface));
       canvas.drawRect(Rect.fromLTWH(rect.left, top, 1, trackH), Paint()..color = t.borderStrong);
       final maxW = rect.width - 10;
       if (maxW > 8) {
@@ -549,7 +604,12 @@ class _ScrubberPainter extends CustomPainter {
           ellipsis: '…',
         )..layout(maxWidth: maxW);
         // Labels ride the top half and ticks the bottom half, so a keyframe never sits on a section's name.
-        tp.paint(canvas, Offset(rect.left + 6, top + 2));
+        if (film) {
+          // On a plate of its own, over the pictures.
+          final plate = Rect.fromLTWH(rect.left + 3, top + 3, tp.width + 8, tp.height);
+          canvas.drawRRect(RRect.fromRectAndRadius(plate, Radius.circular(t.radiusXs)), Paint()..color = t.surface.withValues(alpha: 0.9));
+        }
+        tp.paint(canvas, Offset(rect.left + (film ? 7 : 6), top + (film ? 3 : 2)));
         tp.dispose();
       }
     }
@@ -575,7 +635,27 @@ class _ScrubberPainter extends CustomPainter {
 
     if (pressing) canvas.restore();
 
-    // Fades at both ends, so content slides out of view softly.
+    if (!fit) _fades(canvas, size);
+
+    // The playhead, fixed at the centre (or, fitted, kept whole at either end), with a halo so it reads over any section.
+    // Over pictures it takes the text colour, so the line doesn't fight them.
+    final head = film ? t.text : t.primary;
+    final cx = fit ? math.max(1.0, math.min(size.width - 1, value * zoom)) : size.width / 2;
+    canvas.drawRect(Rect.fromLTWH(cx - 2, 0, 4, size.height), Paint()..color = t.surface.withValues(alpha: 0.7));
+    canvas.drawRect(Rect.fromLTWH(cx - 1, 0, 2, size.height), Paint()..color = head);
+    canvas.drawPath(
+      Path()
+        ..moveTo(cx - 5, 0)
+        ..lineTo(cx + 5, 0)
+        ..lineTo(cx, 5)
+        ..close(),
+      Paint()..color = head,
+    );
+  }
+
+  /// Fades at both ends, so content slides out of view softly.
+  void _fades(Canvas canvas, Size size) {
+    final t = tokens;
     const fade = 24.0;
     final clear = t.surfaceSubtle.withValues(alpha: 0);
     canvas.drawRect(
@@ -585,19 +665,6 @@ class _ScrubberPainter extends CustomPainter {
     canvas.drawRect(
       Rect.fromLTWH(size.width - fade, 0, fade, size.height),
       Paint()..shader = LinearGradient(colors: [clear, t.surfaceSubtle]).createShader(Rect.fromLTWH(size.width - fade, 0, fade, size.height)),
-    );
-
-    // The playhead, fixed at the centre, with a halo so it reads over any section.
-    final cx = size.width / 2;
-    canvas.drawRect(Rect.fromLTWH(cx - 2, 0, 4, size.height), Paint()..color = t.surface.withValues(alpha: 0.7));
-    canvas.drawRect(Rect.fromLTWH(cx - 1, 0, 2, size.height), Paint()..color = t.primary);
-    canvas.drawPath(
-      Path()
-        ..moveTo(cx - 5, 0)
-        ..lineTo(cx + 5, 0)
-        ..lineTo(cx, 5)
-        ..close(),
-      Paint()..color = t.primary,
     );
   }
 
@@ -612,5 +679,7 @@ class _ScrubberPainter extends CustomPainter {
       !listEquals(old.lanes, lanes) ||
       old.end != end ||
       old.pressing != pressing ||
+      old.fit != fit ||
+      old.film != film ||
       old.labelStyle != labelStyle;
 }

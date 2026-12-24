@@ -125,4 +125,56 @@ void main() {
           ),
         ]));
   });
+
+  group('fit and film (0.132.0)', () {
+    Future<List<double>> strip(WidgetTester tester, {bool fit = true, List<ImageProvider?> film = const []}) async {
+      final values = <double>[];
+      final settles = <double>[];
+      var value = 0.0;
+      await pumpUi(
+        tester,
+        StatefulBuilder(
+          builder: (context, set) => SizedBox(
+            width: 360,
+            child: UiScrubber(length: 720, fit: fit, thumbnails: film, value: value, onSettle: settles.add, onChanged: (v) => set(() => values.add(value = v))),
+          ),
+        ),
+      );
+      return values;
+    }
+
+    testWidgets('a press jumps there and a drag follows the finger, forwards to the right', (tester) async {
+      final values = await strip(tester);
+      final left = tester.getTopLeft(find.byType(UiScrubber)) + const Offset(0, 20);
+      final g = await tester.startGesture(left + const Offset(90, 0));
+      await tester.pump();
+      expect(values.last, closeTo(180, 1));
+      await g.moveBy(const Offset(30, 0));
+      await g.moveBy(const Offset(30, 0));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(values.last, closeTo(300, 1));
+      await g.moveBy(const Offset(900, 0));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(values.last, 720);
+      await g.up();
+      final count = values.length;
+      await tester.pumpAndSettle();
+      expect(values.length, count, reason: 'nothing glides on');
+    });
+
+    testWidgets('pictures lie evenly along it, a gap where one is missing', (tester) async {
+      final pixel = MemoryImage(Uint8List.fromList(const [0]));
+      await strip(tester, film: [pixel, null, pixel]);
+      expect(find.byType(Image), findsNWidgets(2));
+      expect(tester.getTopLeft(find.byType(Image).last).dx - tester.getTopLeft(find.byType(Image).first).dx, closeTo(240, 0.5));
+    });
+
+    test('over pictures the lanes are thin lines along the bottom', () {
+      const lanes = [UiScrubberLane(start: 0, end: 400), UiScrubberLane(start: 200, end: 900)];
+      final rows = uiPackScrubberLanes(lanes, film: true);
+      expect(rows.height, 10);
+      expect(rows.tops.reduce((a, b) => a > b ? a : b), 86);
+      expect(rows.tops.toSet().length, 2);
+    });
+  });
 }

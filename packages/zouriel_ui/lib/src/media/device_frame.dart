@@ -26,6 +26,7 @@ class UiDeviceFrame extends StatefulWidget {
     this.height = 844,
     this.bezel = true,
     this.island = true,
+    this.cornerRadius,
     this.maxScale = 1,
     this.onScale,
     this.zoom = 1,
@@ -43,6 +44,10 @@ class UiDeviceFrame extends StatefulWidget {
 
   /// The pill-shaped camera cut-out (only with [bezel]).
   final bool island;
+
+  /// The screen's corner radius in its own px, before scaling (0.132.0); the bezel follows it. Null: 42 with a bezel,
+  /// the theme's radius without.
+  final double? cornerRadius;
 
   /// Never scale up past this.
   final double maxScale;
@@ -123,8 +128,9 @@ class _UiDeviceFrameState extends State<UiDeviceFrame> {
       }
       // Near-black whatever the theme, like a real handset.
       final body = uiMix(t.mediaOnScrim, 0.07, t.mediaBg);
+      final corner = widget.cornerRadius ?? (bezel ? 42.0 : context.uiTheme.radius());
       final screen = ClipRRect(
-        borderRadius: BorderRadius.circular(bezel ? 42 : context.uiTheme.radius()),
+        borderRadius: BorderRadius.circular(corner),
         child: ColoredBox(
           color: t.bg,
           child: MediaQuery(
@@ -141,13 +147,13 @@ class _UiDeviceFrameState extends State<UiDeviceFrame> {
         decoration: bezel
             ? BoxDecoration(
                 color: body,
-                borderRadius: BorderRadius.circular(54),
+                borderRadius: BorderRadius.circular(corner + rim),
                 boxShadow: t.shadow3,
               )
-            : BoxDecoration(borderRadius: BorderRadius.circular(context.uiTheme.radius()), boxShadow: t.shadow2),
+            : BoxDecoration(borderRadius: BorderRadius.circular(corner), boxShadow: t.shadow2),
         // The rim's inner highlight, drawn on top so it doesn't eat into the screen's size.
         foregroundDecoration: bezel
-            ? BoxDecoration(borderRadius: BorderRadius.circular(54), border: Border.all(color: t.mediaOnScrim.withValues(alpha: 0.12), width: 2))
+            ? BoxDecoration(borderRadius: BorderRadius.circular(corner + rim), border: Border.all(color: t.mediaOnScrim.withValues(alpha: 0.12), width: 2))
             : null,
         child: Stack(children: [
           screen,
