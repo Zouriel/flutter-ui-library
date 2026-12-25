@@ -1,3 +1,6 @@
+import 'dart:ui' show GestureSettings;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -100,11 +103,11 @@ void main() {
   _testWidgets('a mouse drag moves a bar, snapping to a marker, and reports final once', (tester) async {
     await _pump(tester, const _Host());
     final bar = tester.getRect(_bar('Title'));
-    // 400px of lane for 100 units: 4px a unit. Move by ~33 units: the start lands near 43 and snaps to the marker at 45.
+    // A 400px lane, 24 in from both ends, for 100 units: 3.52px a unit.
     final g = await tester.startGesture(bar.centerLeft + const Offset(20, 0), kind: PointerDeviceKind.mouse);
-    // 136px is 34 units: the start lands on 44, within 6px (1.5 units) of the marker at 45.
+    // 120px is 34 units: the start lands on 44, within 6px (1.7 units) of the marker at 45.
     await g.moveBy(const Offset(20, 0));
-    await g.moveBy(const Offset(116, 0));
+    await g.moveBy(const Offset(100, 0));
     await tester.pump();
     await g.up();
     await tester.pump();
@@ -144,6 +147,47 @@ void main() {
     expect(_host(tester).ranges.where((r) => r.rowId == 'c'), isEmpty);
   });
 
+  const ends = [UiSequencerKeyframe(id: 'k0', at: 0, label: 'In'), UiSequencerKeyframe(id: 'k1', at: 1, label: 'Out')];
+  for (final (platform, device, out) in [(TargetPlatform.android, PointerDeviceKind.touch, 15.0), (TargetPlatform.linux, PointerDeviceKind.mouse, 10.0)]) {
+    for (final (from, to) in const [(20.0, 70.0), (0.0, 100.0)]) {
+      testWidgets('a keyframe on each end leaves the grips in reach: ${device.name}, $from to $to', (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        tester.view.gestureSettings = GestureSettings(physicalTouchSlop: 8 * tester.view.devicePixelRatio);
+        addTearDown(tester.view.reset);
+        try {
+          for (final start in const [true, false]) {
+            Future<_HostState> drag(double beside) async {
+              await tester.pumpWidget(const SizedBox());
+              await _pump(tester, _Host(rows: [UiSequencerRow(id: 'a', label: 'Title', start: from, end: to, keyframes: ends)]));
+              final bar = tester.getRect(_bar('Title'));
+              final sign = start ? -1.0 : 1.0;
+              final g = await tester.startGesture((start ? bar.centerLeft : bar.centerRight) + Offset(sign * beside, 0), kind: device);
+              for (var i = 0; i < 4; i++) {
+                await g.moveBy(Offset(-sign * 15, 0));
+              }
+              await g.up();
+              await tester.pump();
+              return _host(tester);
+            }
+
+            final edge = await drag(out);
+            expect(edge.keys, isEmpty);
+            expect(edge.ranges.last.isFinal, isTrue);
+            expect(edge.ranges.last.start, start ? greaterThan(from) : from);
+            expect(edge.ranges.last.end, start ? to : lessThan(to));
+
+            final mark = await drag(0);
+            expect(mark.ranges, isEmpty);
+            expect(mark.keys.last.keyframeId, start ? 'k0' : 'k1');
+            expect(mark.keys.last.at, start ? greaterThan(0) : lessThan(1));
+          }
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
+  }
+
   _testWidgets('keyboard: a focused bar moves and trims; a diamond retimes, deletes and asks for its menu', (tester) async {
     await _pump(tester, const _Host());
     final bar = Focus.of(tester.element(find.descendant(of: _bar('Title'), matching: find.byType(MouseRegion)).first));
@@ -179,9 +223,9 @@ void main() {
     await tester.longPress(find.bySemanticsLabel('Keyframe Fade at 50%'));
     await tester.pump();
     expect(_host(tester).menus, hasLength(1));
-    // An empty stretch of Photo's lane, at 30% along the timeline (which runs 12px in from each end).
+    // An empty stretch of Photo's lane, at 30% along the timeline (which runs 24px in from each end on a touch screen).
     final photo = tester.getRect(_bar('Photo'));
-    await tester.tapAt(Offset(200 + 12 + (400 - 24) * 0.3, photo.center.dy));
+    await tester.tapAt(Offset(200 + 24 + (400 - 48) * 0.3, photo.center.dy));
     await tester.pump();
     expect(_host(tester).playhead, closeTo(30, 0.5));
     expect(_host(tester).scrubs, hasLength(1));

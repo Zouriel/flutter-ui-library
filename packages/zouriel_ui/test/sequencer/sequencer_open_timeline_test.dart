@@ -102,10 +102,10 @@ void main() {
     await pumpUi(tester, _Host(labels: false, film: [_pixel, null, _pixel, _pixel], selected: null));
     expect(find.byType(Image), findsNWidgets(3));
     var film = tester.getRect(find.byType(Image).first).expandToInclude(tester.getRect(find.byType(Image).last));
-    // The timeline's own width, 12 in from both ends; under a 40px ruler.
-    expect(film, const Rect.fromLTRB(12, 39, 378, 75));
-    expect(tester.getRect(find.byType(Image).at(1)).left, closeTo(12 + 366 / 2, 0.5));
-    await tester.tapAt(const Offset(12 + 366 / 4, 60));
+    // The timeline's own width, 24 in from both ends on a touch screen; under a 40px ruler.
+    expect(film, const Rect.fromLTRB(24, 39, 366, 75));
+    expect(tester.getRect(find.byType(Image).at(1)).left, closeTo(24 + 342 / 2, 0.5));
+    await tester.tapAt(const Offset(24 + 342 / 4, 60));
     await tester.pumpAndSettle();
     expect(_host(tester).playhead, closeTo(25, 0.5));
     expect(_host(tester).scrubs, hasLength(1));
@@ -116,7 +116,7 @@ void main() {
     _host(tester).update(() => _host(tester).zoom = 2);
     await tester.pumpAndSettle();
     film = tester.getRect(find.byType(Image).first).expandToInclude(tester.getRect(find.byType(Image).last));
-    expect(film.width, closeTo(390 * 2 - 24, 0.5));
+    expect(film.width, closeTo(390 * 2 - 48, 0.5));
   });
 
   testWidgets('folds a group from its label without selecting it, by keyboard too', (tester) async {
@@ -144,7 +144,7 @@ void main() {
   testWidgets('without labels the arrow is on the bar, a finger wide, or beside a bar too short for it', (tester) async {
     await pumpUi(tester, const _Host(labels: false, selected: null));
     Finder fold() => find.byWidgetPredicate((w) => w is UiInteractive && w.semanticLabel == 'Expand Hero');
-    expect(tester.getRect(fold()), const Rect.fromLTWH(12, 40, 48, 39));
+    expect(tester.getRect(fold()), const Rect.fromLTWH(24, 40, 48, 39));
     await tester.tap(fold());
     expect(_host(tester).toggled, ['g']);
     expect(_host(tester).selected, isNull);
@@ -155,7 +155,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 3));
     _host(tester).update(() => _host(tester).rows = [const UiSequencerRow(id: 'g', label: 'Hero', start: 90, end: 100, expandable: true)]);
     await tester.pumpAndSettle();
-    final bar = 12 + 366 * 0.9;
+    final bar = 24 + 342 * 0.9;
     expect(tester.getRect(fold()).right, closeTo(bar - 24, 0.5));
   });
 

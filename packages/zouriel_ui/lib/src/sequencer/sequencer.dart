@@ -346,8 +346,8 @@ class _UiSequencerState extends State<UiSequencer> {
   late String? _reveal = widget.selectedRowId;
   bool _drawn = false;
 
-  /// The timeline runs this far in from both ends (half a keyframe's 24px target), so diamonds and
-  /// grips at 0 or the end aren't cut in half.
+  /// The timeline runs this far in from both ends (half a keyframe's 24px target or, for a finger,
+  /// an edge's grip), so diamonds and grips at 0 or the end aren't cut off.
   double _inset = 12;
   double get _trackW => math.max(1, _gridW - 2 * _inset);
 
@@ -804,7 +804,7 @@ class _UiSequencerState extends State<UiSequencer> {
         final labelW = widget.showLabels ? math.min(widget.labelWidth, w * 0.7) : 0.0;
         final viewW = math.max(1.0, w - labelW);
         _gridW = viewW * _zoom;
-        _inset = t.space3;
+        _inset = touch ? t.space6 : t.space3;
         final rowH = _rowH;
         final rowsH = widget.rows.isEmpty ? rowH * 2 : rowH * widget.rows.length;
         final rulerH = _rulerH;
@@ -1342,9 +1342,12 @@ class _UiSequencerState extends State<UiSequencer> {
     final barsOnly = !widget.showLabels;
     final showEdges = !row.fixed && !row.locked;
 
-    Widget edge(bool start) => Positioned(
-          left: start ? left - edgeOut : left + width - (edgeW - edgeOut),
-          width: edgeW,
+    // An edge's grip. A keyframe's target reaches past the bar's end and wins there up to its drawn
+    // mark; [over] is the part beyond the mark, laid over the keyframes to keep the edge in reach.
+    final mark = touch ? 8.0 : 7.0;
+    Widget edge(bool start, {bool over = false}) => Positioned(
+          left: start ? left - edgeOut : left + width + (over ? mark : edgeOut - edgeW),
+          width: over ? edgeOut - mark : edgeW,
           top: 0,
           height: barH,
           child: _gestures(
@@ -1353,11 +1356,11 @@ class _UiSequencerState extends State<UiSequencer> {
             onDragUpdate: (d) => _update(d.globalPosition),
             onDragEnd: (_) => _finish(),
             onDragCancel: () => _finish(cancelled: true),
-            child: touch && selected
+            child: touch && selected && over == row.keyframes.any((k) => k.at == (start ? 0 : 1))
                 ? Align(
                     alignment: start ? Alignment.centerRight : Alignment.centerLeft,
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 3, vertical: barH * 0.2),
+                      padding: EdgeInsets.symmetric(horizontal: over ? 5 : 3, vertical: barH * 0.2),
                       child: Container(width: 4, decoration: BoxDecoration(color: t.primary, borderRadius: BorderRadius.circular(2))),
                     ),
                   )
@@ -1498,6 +1501,7 @@ class _UiSequencerState extends State<UiSequencer> {
             ),
           ),
         ),
+      if (showEdges) ...[edge(true, over: true), edge(false, over: true)],
     ]);
   }
 
