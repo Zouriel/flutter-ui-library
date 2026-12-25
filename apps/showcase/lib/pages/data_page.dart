@@ -644,8 +644,8 @@ class _DataPageState extends State<DataPage> {
   }
 }
 
-/// The wide photo card over a scene, a white photo and a busy one, without a picture, and loading.
-class PhotoCardDemo extends StatelessWidget {
+/// The wide photo card over a scene, a white photo and a dark one, without a picture, and loading.
+class PhotoCardDemo extends StatefulWidget {
   const PhotoCardDemo({super.key});
 
   static const scene = DemoArt(Color(0xFFF6C08A), Color(0xFF7C3B4C));
@@ -653,18 +653,27 @@ class PhotoCardDemo extends StatelessWidget {
   static const dark = DemoArt(Color(0xFF05060A), Color(0xFF1B2233), sun: 0.8);
 
   @override
+  State<PhotoCardDemo> createState() => _PhotoCardDemoState();
+}
+
+class _PhotoCardDemoState extends State<PhotoCardDemo> {
+  /// Off at first: a shimmer that never stops would keep the whole page repainting.
+  bool _pending = false;
+
+  @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.ui.space4, children: [
-        UiPhotoCard(size: UiPhotoCardSize.wide, image: scene, title: 'Our wedding', description: 'by Studio Reef · 312 photos', badge: 'Not shown to guests', onTap: () {}),
+        UiPhotoCard(size: UiPhotoCardSize.wide, image: PhotoCardDemo.scene, title: 'Our wedding', description: 'by Studio Reef · 312 photos', badge: 'Not shown to guests', onTap: () {}),
         UiPhotoCard(
           size: UiPhotoCardSize.wide,
-          image: white,
+          image: PhotoCardDemo.white,
           kicker: 'New',
           title: 'A white photo with a rather long name that runs onto a second line and then stops before it takes over the picture',
           description: 'by Studio Reef · 40 photos',
           onTap: () {},
         ),
-        UiPhotoCard(size: UiPhotoCardSize.wide, image: dark, title: 'A dark photo', description: 'by Studio Reef · 8 photos', badge: 'New', badgeTone: UiStatus.primary, onTap: () {}),
+        UiPhotoCard(size: UiPhotoCardSize.wide, image: PhotoCardDemo.dark, title: 'A dark photo', description: 'by Studio Reef · 8 photos', badge: 'New', badgeTone: UiStatus.primary, onTap: () {}),
         UiPhotoCard(size: UiPhotoCardSize.wide, title: 'No picture yet', description: 'by Studio Reef', badge: 'Not shown to guests', onTap: () {}),
-        const UiPhotoCard(size: UiPhotoCardSize.wide, title: '', pending: true, pendingLabel: 'Loading the album'),
+        UiSwitch(value: _pending, onChanged: (v) => setState(() => _pending = v), label: 'Show the next one loading'),
+        UiPhotoCard(size: UiPhotoCardSize.wide, image: PhotoCardDemo.scene, title: 'The party after', description: 'by Studio Reef · 96 photos', pending: _pending, pendingLabel: 'Loading the album', onTap: () {}),
       ]);
 }

@@ -11,11 +11,11 @@ void main() {
         tester.view.physicalSize = Size(width, 2600) * tester.view.devicePixelRatio;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(UiApp(textDirection: dir, home: const SingleChildScrollView(padding: EdgeInsets.all(16), child: PhotoCardDemo())));
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         final cards = find.byType(UiPhotoCard);
         expect(cards, findsNWidgets(5));
-        for (var i = 0; i < 4; i++) {
+        for (var i = 0; i < 5; i++) {
           final card = tester.getRect(cards.at(i));
           expect(card.width, width - 32);
           expect(card.height, lessThanOrEqualTo(400));
@@ -23,6 +23,9 @@ void main() {
           expect(title.top, greaterThanOrEqualTo(card.top));
           expect(title.bottom, lessThan(card.bottom));
         }
+        await tester.tap(find.byType(UiSwitch));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.descendant(of: cards.at(4), matching: find.byType(UiSkeleton)), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       });
     }
