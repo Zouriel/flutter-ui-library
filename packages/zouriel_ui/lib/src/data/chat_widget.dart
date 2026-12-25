@@ -470,8 +470,10 @@ class _UiChatComposerState extends State<UiChatComposer> {
 ///
 /// Over an app's own bars, [insets] keeps the launcher and panel clear of a toolbar or a sheet and
 /// follows them as they change; [size] `sm` is a 52px bubble; [busy] turns a ring around the closed
-/// launcher while the assistant works. Escape closes the panel only while focus is in the widget. A log
-/// showing its newest message stays at the end when its height changes.
+/// launcher while the assistant works. Escape closes the panel only while focus is in the widget, and
+/// with [closeOnBack] the system back closes it too. Tapping the header's avatar closes the panel, as the
+/// arrow does. A log showing its newest message stays at the end when a message arrives or its height
+/// changes.
 class UiChatWidget extends StatefulWidget {
   const UiChatWidget({
     super.key,
@@ -500,6 +502,7 @@ class UiChatWidget extends StatefulWidget {
     this.size = UiChatLauncherSize.md,
     this.busy = false,
     this.busyLabel = 'Working',
+    this.closeOnBack = false,
   });
 
   final Widget child;
@@ -532,6 +535,11 @@ class UiChatWidget extends StatefulWidget {
   /// Read after [launcherLabel] while [busy] and closed.
   final String busyLabel;
 
+  /// While the panel is open, the system back (button or gesture) closes it instead of leaving the
+  /// page. It works through the enclosing route, so the widget must be inside one, and it needs
+  /// [onOpenChanged]: without it back is left alone.
+  final bool closeOnBack;
+
   @override
   State<UiChatWidget> createState() => _UiChatWidgetState();
 }
@@ -547,9 +555,20 @@ class _UiChatWidgetState extends State<UiChatWidget> {
   /// drawn, never these, so it goes back when there is room again.
   bool? _restLeft;
   double? _restY;
-  final ScrollController _scroll = ScrollController();
+  final ScrollController _scroll = _LogController();
   final FocusNode _panelFocus = FocusNode(debugLabel: 'chat panel');
   final FocusNode _launcherFocus = FocusNode(debugLabel: 'chat launcher');
+
+  void _showNewest() {
+    if (mounted && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Built already open, the log starts at its newest message, as when it is opened.
+    if (widget.open) WidgetsBinding.instance.addPostFrameCallback((_) => _showNewest());
+  }
 
   @override
   void didUpdateWidget(UiChatWidget oldWidget) {
@@ -559,9 +578,7 @@ class _UiChatWidgetState extends State<UiChatWidget> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           _panelFocus.requestFocus();
-          if (_scroll.hasClients) {
-            _scroll.jumpTo(_scroll.position.maxScrollExtent);
-          }
+          _showNewest();
         });
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -611,8 +628,19 @@ class _UiChatWidgetState extends State<UiChatWidget> {
 
   void _setOpen(bool v) => widget.onOpenChanged?.call(v);
 
+  bool get _takesBack => widget.closeOnBack && widget.open && widget.onOpenChanged != null;
+
+  // Always wrapped, so turning [UiChatWidget.closeOnBack] or the panel on and off keeps the state below.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<Object?>(
+        canPop: !_takesBack,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _takesBack) _setOpen(false);
+        },
+        child: _buildWidget(context),
+      );
+
+  Widget _buildWidget(BuildContext context) {
     final media = MediaQuery.of(context);
     final screen = media.size;
     final isPhone = screen.width <= 600;
@@ -992,13 +1020,25 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                       child: Row(
                         spacing: t.space3,
                         children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: t.primary, shape: BoxShape.circle),
-                            child: widget.avatar ??
-                                UiIcon(HugeIcons.strokeRoundedSparkles, size: 26, color: t.primaryContrast),
+                          // A pointer shortcut for the arrow, which serves keyboards and screen readers.
+                          ExcludeSemantics(
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: GestureDetector(
+                                key: const ValueKey('ui-chat-avatar'),
+                                behavior: HitTestBehavior.opaque,
+                                excludeFromSemantics: true,
+                                onTap: () => _setOpen(false),
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(color: t.primary, shape: BoxShape.circle),
+                                  child: widget.avatar ??
+                                      UiIcon(HugeIcons.strokeRoundedSparkles, size: 26, color: t.primaryContrast),
+                                ),
+                              ),
+                            ),
                           ),
                           Expanded(
                             child: Column(
@@ -1061,7 +1101,6 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                     Expanded(
                       child: SingleChildScrollView(
                         controller: _scroll,
-                  physics: const _StayAtEndPhysics(),
                         padding: EdgeInsets.all(t.space4),
                         child: widget.child,
                       ),
@@ -1087,32 +1126,30 @@ class _UiChatWidgetState extends State<UiChatWidget> {
   }
 }
 
-/// When the message log changes height (a keyboard opens, the composer grows) while it shows its
-/// newest message, or is within 48px of it, it stays at the end; scrolled further up it stays put.
-class _StayAtEndPhysics extends ScrollPhysics {
-  const _StayAtEndPhysics({super.parent});
+/// The message log's controller; its position holds the end, see [_LogPosition].
+class _LogController extends ScrollController {
+  @override
+  ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
+      _LogPosition(physics: physics, context: context, oldPosition: oldPosition);
+}
+
+/// When a message arrives, or the log changes height (a keyboard opens, the composer grows), while it
+/// shows its newest message or is within 48px of it, it goes to the end; scrolled further up it stays
+/// put. Done here, not in a [ScrollPhysics]: the "old" metrics physics are given go stale, as a
+/// [SingleChildScrollView] lays out only once after a correction.
+class _LogPosition extends ScrollPositionWithSingleContext {
+  _LogPosition({required super.physics, required super.context, super.oldPosition});
 
   @override
-  _StayAtEndPhysics applyTo(ScrollPhysics? ancestor) => _StayAtEndPhysics(parent: buildParent(ancestor));
-
-  @override
-  double adjustPositionForNewDimensions({
-    required ScrollMetrics oldPosition,
-    required ScrollMetrics newPosition,
-    required bool isScrolling,
-    required double velocity,
-  }) {
-    if (oldPosition.viewportDimension != newPosition.viewportDimension &&
-        // Where it is now against where the end was: oldPosition's pixels date from the last layout.
-        oldPosition.maxScrollExtent - newPosition.pixels <= 48) {
-      return newPosition.maxScrollExtent;
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    // this.maxScrollExtent is still where the end was at the last layout.
+    if (hasPixels &&
+        hasContentDimensions &&
+        maxScrollExtent != this.maxScrollExtent &&
+        this.maxScrollExtent - pixels <= 48) {
+      correctPixels(maxScrollExtent);
     }
-    return super.adjustPositionForNewDimensions(
-      oldPosition: oldPosition,
-      newPosition: newPosition,
-      isScrolling: isScrolling,
-      velocity: velocity,
-    );
+    return super.applyContentDimensions(minScrollExtent, maxScrollExtent);
   }
 }
 

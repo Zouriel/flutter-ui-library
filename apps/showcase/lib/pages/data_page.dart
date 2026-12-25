@@ -259,9 +259,12 @@ class _DataPageState extends State<DataPage> {
             ]),
             _chatStage(context),
           ]),
-          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  insets: UiChatInsets(bottom: sheetHeight + 16),\n  size: UiChatLauncherSize.sm,\n  busy: thinking,\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)",
+          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  closeOnBack: true,\n  insets: UiChatInsets(bottom: sheetHeight + 16),\n  size: UiChatLauncherSize.sm,\n  busy: thinking,\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)",
           api: const [
             ApiRow('open / onOpenChanged', 'bool / ValueChanged<bool>?', 'Two-way open state of the chat panel.', def: 'false'),
+            ApiRow('closeOnBack', 'bool', 'While the panel is open, the system back (button or gesture) closes it instead of leaving the page. The widget must be inside a route and have onOpenChanged.', def: 'false'),
+            ApiRow('avatar', 'Widget?', 'Drawn in the header\'s 44px circle. Tapping the circle closes the panel, like the arrow; screen readers and keyboards use the arrow.'),
+            ApiRow('child', 'Widget', 'The message log. A new message scrolls to the end if the newest was showing (within 48px); scrolled further up, the person stays put.'),
             ApiRow('launcher', 'UiChatLauncher', 'floating, hover, or draggable.', def: 'floating'),
             ApiRow('position', 'UiChatPosition', 'Logical corner (start or end; mirrors in RTL).', def: 'end'),
             ApiRow('unread', 'int', 'Unread count badge on the launcher.', def: '0'),

@@ -1940,4 +1940,9 @@ changes (`ScrollPhysics`, the web's "pinned" within 48px). Where Flutter differs
 - The draggable panel still opens beside the head (the web stacks it above or below when it can), moved as needed to stay
   between the insets.
 - The drag-to-dismiss target rises with `insets.bottom`, so it stays reachable above a sheet.
-- The log still doesn't follow new messages (the web does); it only holds its end through height changes.
+- The log follows new messages like the web (within 48px of the end). It is done in the log's `ScrollPosition`: a
+  `ScrollPhysics` is handed stale "old" metrics after a correction in a `SingleChildScrollView`.
+
+**Chat widget: avatar closes, `closeOnBack`.** Tapping the header avatar closes the panel (pointer only). `closeOnBack`
+(default false) makes the system back close an open panel, through `PopScope`, so the widget must be inside a route and
+have `onOpenChanged`. Another blocking `PopScope` on the same page is told of the same back press too.
