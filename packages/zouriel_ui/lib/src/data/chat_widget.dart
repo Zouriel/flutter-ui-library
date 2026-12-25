@@ -470,7 +470,8 @@ class _UiChatComposerState extends State<UiChatComposer> {
 ///
 /// Over an app's own bars, [insets] keeps the launcher and panel clear of a toolbar or a sheet and
 /// follows them as they change; [size] `sm` is a 52px bubble; [busy] turns a ring around the closed
-/// launcher while the assistant works. Escape closes the panel only while focus is in the widget.
+/// launcher while the assistant works. Escape closes the panel only while focus is in the widget. A log
+/// showing its newest message stays at the end when its height changes.
 class UiChatWidget extends StatefulWidget {
   const UiChatWidget({
     super.key,
@@ -1060,6 +1061,7 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                     Expanded(
                       child: SingleChildScrollView(
                         controller: _scroll,
+                  physics: const _StayAtEndPhysics(),
                         padding: EdgeInsets.all(t.space4),
                         child: widget.child,
                       ),
@@ -1081,6 +1083,35 @@ class _UiChatWidgetState extends State<UiChatWidget> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// When the message log changes height (a keyboard opens, the composer grows) while it shows its
+/// newest message, or is within 48px of it, it stays at the end; scrolled further up it stays put.
+class _StayAtEndPhysics extends ScrollPhysics {
+  const _StayAtEndPhysics({super.parent});
+
+  @override
+  _StayAtEndPhysics applyTo(ScrollPhysics? ancestor) => _StayAtEndPhysics(parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    if (oldPosition.viewportDimension != newPosition.viewportDimension &&
+        // Where it is now against where the end was: oldPosition's pixels date from the last layout.
+        oldPosition.maxScrollExtent - newPosition.pixels <= 48) {
+      return newPosition.maxScrollExtent;
+    }
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition,
+      newPosition: newPosition,
+      isScrolling: isScrolling,
+      velocity: velocity,
     );
   }
 }

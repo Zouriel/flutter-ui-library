@@ -221,7 +221,7 @@ class _DataPageState extends State<DataPage> {
         DocSection(
           name: 'Chat widget',
           widget: 'UiChatWidget · UiChatComposer · UiChatTyping · UiChatActions · UiChatSource',
-          summary: 'Corner launcher (floating, hover pill, or draggable head) that opens a chat panel with header, optional notice line, auto-scrolling message log, quick-actions slot (UiChatActions), typing indicator (UiChatTyping), citation chips (UiChatSource), and multiline composer (UiChatComposer). Escape closes the panel while focus is in the chat.',
+          summary: 'Corner launcher (floating, hover pill, or draggable head) that opens a chat panel with header, optional notice line, auto-scrolling message log, quick-actions slot (UiChatActions), typing indicator (UiChatTyping), citation chips (UiChatSource), and multiline composer (UiChatComposer). Escape closes the panel while focus is in the chat. A log showing its newest message stays there when its height changes.',
           demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space2, children: [
             const UiChatBubble(child: Text('You can apply online before 1 December 2026.')),
             const Wrap(spacing: 6, children: [

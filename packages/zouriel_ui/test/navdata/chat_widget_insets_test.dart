@@ -15,6 +15,7 @@ class _Host {
   bool open = false;
   bool busy = false;
   final moved = <Offset>[];
+  int lines = 1;
   int dismissed = 0;
   final outside = FocusNode(debugLabel: 'outside');
   late StateSetter _set;
@@ -43,13 +44,18 @@ class _Host {
                 onPositionChanged: moved.add,
                 onDismissed: () => dismissed++,
                 footer: const UiChatComposer(),
-                child: const Text('Hello'),
+                child: lines == 1 ? const Text('Hello') : Column(children: [for (var i = 0; i < lines; i++) SizedBox(height: 40, child: Text('line $i'))]),
               ),
             ]);
           }),
         ),
       ),
     ));
+  }
+
+  Future<void> resize(WidgetTester tester, Size window) async {
+    tester.view.physicalSize = window * tester.view.devicePixelRatio;
+    await tester.pumpAndSettle();
   }
 
   Future<void> change(WidgetTester tester, VoidCallback fn) async {
@@ -185,6 +191,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(host.dismissed, 1);
   });
+
+  testWidgets('draggable: the head stays on its side when the window changes size', (tester) async {
+    final host = _Host()..launcher = UiChatLauncher.draggable;
+    await host.pump(tester);
+    expect(_launcher(tester).right, 884);
+    await host.resize(tester, const Size(1200, 700));
+    expect(_launcher(tester).right, 1184);
+    await host.resize(tester, const Size(700, 700));
+    expect(_launcher(tester).right, 684);
+
+    // The same once the person has put it somewhere.
+    await tester.timedDragFrom(_launcher(tester).center, const Offset(0, -200), const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await host.resize(tester, const Size(1000, 700));
+    expect(_launcher(tester).right, 984);
+  });
+
+  for (final window in const [Size(900, 700), Size(390, 700)]) {
+    testWidgets('the log stays at its end as its height changes, unless scrolled up (${window.width.round()})', (tester) async {
+      final host = _Host()..lines = 40;
+      await host.pump(tester, window: window);
+      await host.change(tester, () => host.open = true);
+      final log = tester.state<ScrollableState>(find.ancestor(of: find.text('line 0'), matching: find.byType(Scrollable)).first).position;
+      double fromEnd() => log.maxScrollExtent - log.pixels;
+      expect(fromEnd(), 0);
+      final tall = log.viewportDimension;
+
+      // The window gets shorter.
+      await host.resize(tester, Size(window.width, 450));
+      expect(log.viewportDimension, lessThan(tall));
+      expect(fromEnd(), 0);
+      await host.resize(tester, window);
+      expect(fromEnd(), 0);
+
+      // The composer grows.
+      await tester.enterText(find.byType(EditableText), 'a\nb\nc\nd');
+      await tester.pumpAndSettle();
+      expect(log.viewportDimension, lessThan(tall));
+      expect(fromEnd(), 0);
+      await tester.enterText(find.byType(EditableText), '');
+      await tester.pumpAndSettle();
+
+      // Within 48 of the end still counts as reading the newest.
+      log.jumpTo(log.maxScrollExtent - 48);
+      await host.resize(tester, Size(window.width, 450));
+      expect(fromEnd(), 0);
+      await host.resize(tester, window);
+
+      // Further up, the person stays where they are.
+      log.jumpTo(log.maxScrollExtent - 200);
+      final at = log.pixels;
+      await host.resize(tester, Size(window.width, 450));
+      expect(log.pixels, at);
+      await tester.enterText(find.byType(EditableText), 'a\nb\nc');
+      await tester.pumpAndSettle();
+      expect(log.pixels, at);
+    });
+  }
 
   testWidgets('size sm: a 52px bubble with a 26 icon, docked and dragged', (tester) async {
     final host = _Host()..size = UiChatLauncherSize.sm;

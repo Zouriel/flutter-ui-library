@@ -1931,3 +1931,13 @@ side has no code change; the version is bumped to keep both libraries on the sam
 - `UiSequencer`: `thumbnails` are `ImageProvider`s, `onRowToggle` the web's `(rowToggle)`. The arrow on a bar is 48 wide.
 - `UiChoiceGrid.draggable` is the web's `dragType`: a `LongPressDraggable` carrying the `UiChoice`, as `UiImagePicker` has.
 - `ui-search-input` suggestions (0.118 on the web), and so the 0.132 fix for answers that arrive late, are still owed here.
+
+**Chat widget over an app's bars (web 0.133).** `insets` (`UiChatInsets`), `size` (`UiChatLauncherSize`), `busy` /
+`busyLabel`, Escape only while the panel is open and focus is inside, and a log that stays at its end when its height
+changes (`ScrollPhysics`, the web's "pinned" within 48px). Where Flutter differs:
+
+- `md` is 64 at every width: Flutter never had the web's 52px phone bubble, nor its assistance-bar lift.
+- The draggable panel still opens beside the head (the web stacks it above or below when it can), moved as needed to stay
+  between the insets.
+- The drag-to-dismiss target rises with `insets.bottom`, so it stays reachable above a sheet.
+- The log still doesn't follow new messages (the web does); it only holds its end through height changes.
