@@ -66,6 +66,14 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('showPrefix shows "by Studio Reef" with the letter of the name', (tester) async {
+    await pumpUi(tester, const UiAvatarTag(name: 'Studio Reef', prefix: 'by', showPrefix: true));
+    expect(_name(tester).text.toPlainText(), 'by Studio Reef');
+    expect(find.text('S'), findsOneWidget);
+    await pumpUi(tester, const UiAvatarTag(name: 'Studio Reef', prefix: 'by'));
+    expect(_name(tester).text.toPlainText(), 'Studio Reef');
+  });
+
   testWidgets('overlay is the media scrim with on-scrim text; plain is the raised surface', (tester) async {
     await pumpUi(tester, const UiAvatarTag(name: 'Coco Palm'));
     final t = UiThemeData(name: UiThemeName.dark).tokens;

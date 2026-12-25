@@ -428,6 +428,17 @@ void main() {
       expect(tapped, 1);
     });
 
+    testWidgets('hintWrap shows the whole hint beside a square cover', (tester) async {
+      const hint = 'A very long muted description that has to be read in full, on as many lines as that takes';
+      await pumpUi(tester, const SizedBox(
+        width: 300,
+        child: UiListItem(title: 'Your photos', hint: hint, hintWrap: true, leading: UiAvatar(name: 'Studio Reef', square: true, dimension: 72)),
+      ));
+      final p = tester.renderObject<RenderParagraph>(find.text(hint));
+      expect(p.didExceedMaxLines, isFalse);
+      expect(p.size.height, greaterThan(tester.getSize(find.text('Your photos')).height * 1.5));
+    });
+
     testWidgets('golden: list item title and hint', (tester) async {
       await expectThemedGolden(tester, 'list_title_hint', height: 180, (context) => UiList(bordered: true, children: [
         UiListItem(

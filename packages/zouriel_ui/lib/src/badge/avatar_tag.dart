@@ -27,14 +27,16 @@ String uiAvatarTagLetter(String? name) {
 ///
 /// [UiAvatarTagVariant.overlay] (the default) is the dark see-through pill of [UiLikeCount],
 /// readable on any picture; with [glass] (the theme's `glass` config by default) it also blurs the
-/// photo behind it and lights its rim. Read out as [prefix] + [name] ("At Coco Palm"). It takes no
-/// tap of its own.
+/// photo behind it and lights its rim. Read out as [prefix] + [name] ("At Coco Palm"); [showPrefix]
+/// shows the prefix as well, for a credit ("by Studio Reef"). Never put such a word in [name]: the
+/// letter would be its. It takes no tap of its own.
 class UiAvatarTag extends StatelessWidget {
   const UiAvatarTag({
     super.key,
     required this.name,
     this.image,
     this.prefix,
+    this.showPrefix = false,
     this.variant = UiAvatarTagVariant.overlay,
     this.size = UiAvatarTagSize.sm,
     this.glass,
@@ -48,8 +50,11 @@ class UiAvatarTag extends StatelessWidget {
   final ImageProvider? image;
   final UiRepositionPosition position;
 
-  /// Words read before the name, e.g. 'At' for "At Coco Palm". Not shown.
+  /// Words read before the name, e.g. 'At' for "At Coco Palm". Not shown unless [showPrefix].
   final String? prefix;
+
+  /// Show the prefix too, in regular weight. The letter still comes from [name] (0.140.0).
+  final bool showPrefix;
   final UiAvatarTagVariant variant;
   final UiAvatarTagSize size;
 
@@ -98,8 +103,12 @@ class UiAvatarTag extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
         circle,
         Flexible(
-          child: Text(
-            name,
+          child: Text.rich(
+            TextSpan(children: [
+              if (showPrefix && (prefix?.trim() ?? '').isNotEmpty)
+                TextSpan(text: '${prefix!.trim()} ', style: const TextStyle(fontWeight: FontWeight.w400)),
+              TextSpan(text: name),
+            ]),
             key: const ValueKey('ui-avatar-tag-name'),
             maxLines: 1,
             softWrap: false,

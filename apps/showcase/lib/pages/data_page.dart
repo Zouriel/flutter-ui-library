@@ -4,6 +4,7 @@ import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../docs/doc.dart';
 import 'messenger_sections.dart';
+import 'media_page.dart' show DemoArt;
 import 'navdata_sections.dart';
 
 class DataPage extends StatefulWidget {
@@ -519,6 +520,27 @@ class _DataPageState extends State<DataPage> {
           callbacks: const [ApiRow('onPressed', 'VoidCallback?', 'Makes the whole card one button. Null: a static card.')],
         ),
         DocSection(
+          name: 'Photo card',
+          widget: 'UiPhotoCard',
+          summary: 'A card that is a photo: the title, a line and a badge in white at the bottom, one target named by its own words. size wide is one big card across the page: 3:2, and 21:9 (at most 400 high) from 640 of its own width. It grows with its text, its scrim starts above the words so they read on any photo, and without a picture (or when it fails) it is a low band in the primary colour. sm to tall and layout stacked are the web card\'s other shapes.',
+          demo: const PhotoCardDemo(),
+          code: "UiPhotoCard(\n  size: UiPhotoCardSize.wide,\n  image: NetworkImage(album.cover),\n  position: album.focus,\n  title: 'Our wedding',\n  description: 'by Studio Reef · 312 photos',\n  badge: 'Not shown to guests',\n  onTap: () => open(album),\n)",
+          api: const [
+            ApiRow('title', 'String', 'The name of the card. Two lines at most when wide.'),
+            ApiRow('description / kicker', 'String?', 'A line under the title; a small line at the top.'),
+            ApiRow('image', 'ImageProvider?', 'The picture (the web\'s src). Decorative unless alt is given.'),
+            ApiRow('position', 'UiRepositionPosition', 'The focal point the crop keeps, as UiReposition saves it.', def: 'centre'),
+            ApiRow('size', 'UiPhotoCardSize', 'sm, md, lg, xl, tall (4:5) or wide.', def: 'md'),
+            ApiRow('layout', 'UiPhotoCardLayout', 'overlay: words on the photo. stacked: the photo on top of a bordered card, the words under it.', def: 'overlay'),
+            ApiRow('badge / badgeTone', 'String? / UiStatus', 'A short state beside the description.', def: 'null / neutral'),
+            ApiRow('semanticLabel', 'String?', 'The accessible name, instead of the card\'s own words.'),
+            ApiRow('pending / pendingLabel', 'bool / String', 'A shimmer in the card\'s shape, with nothing to press.', def: "false / 'Loading'"),
+            ApiRow('linkLabel', 'String?', 'Stacked only: the words of the link line.'),
+            ApiRow('link', 'bool', 'Announce the card as a link instead of a button.', def: 'false'),
+          ],
+          callbacks: const [ApiRow('onTap', 'VoidCallback?', 'What the card does. Null: only a picture.')],
+        ),
+        DocSection(
           name: 'Feature card: compact tinted',
           widget: 'UiFeatureCard',
           summary: 'The start-screen tile: two cards side by side under a text field, together exactly its width and equal in height (IntrinsicHeight + a stretched Row). size sm, surface tinted (a soft wash in the tone instead of a bordered card), controlRadius (the field\'s corners), trailingArrow (the whole card is one button named by its title and description, with an arrow that points the reading way) and descriptionLines: 2. They lift and cast a shadow on hover, scale a little on press, show the focus ring, and keep still when animations are off. On hover, focus or press the badge icon lifts a little and the arrow nudges towards the end. The second set gives the cards an app\'s own colours (colors: Dhirumi\'s nursing mint and prescription blue with a #4B8791 accent; switch to a dark theme to see the derived pair), a staggered entrance (enter, enterDelay), and badges in another tone than the card (badgeTone).',
@@ -620,4 +642,29 @@ class _DataPageState extends State<DataPage> {
       ],
     );
   }
+}
+
+/// The wide photo card over a scene, a white photo and a busy one, without a picture, and loading.
+class PhotoCardDemo extends StatelessWidget {
+  const PhotoCardDemo({super.key});
+
+  static const scene = DemoArt(Color(0xFFF6C08A), Color(0xFF7C3B4C));
+  static const white = DemoArt(Color(0xFFFFFFFF), Color(0xFFFFFFFF), sun: -1);
+  static const dark = DemoArt(Color(0xFF05060A), Color(0xFF1B2233), sun: 0.8);
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.ui.space4, children: [
+        UiPhotoCard(size: UiPhotoCardSize.wide, image: scene, title: 'Our wedding', description: 'by Studio Reef · 312 photos', badge: 'Not shown to guests', onTap: () {}),
+        UiPhotoCard(
+          size: UiPhotoCardSize.wide,
+          image: white,
+          kicker: 'New',
+          title: 'A white photo with a rather long name that runs onto a second line and then stops before it takes over the picture',
+          description: 'by Studio Reef · 40 photos',
+          onTap: () {},
+        ),
+        UiPhotoCard(size: UiPhotoCardSize.wide, image: dark, title: 'A dark photo', description: 'by Studio Reef · 8 photos', badge: 'New', badgeTone: UiStatus.primary, onTap: () {}),
+        UiPhotoCard(size: UiPhotoCardSize.wide, title: 'No picture yet', description: 'by Studio Reef', badge: 'Not shown to guests', onTap: () {}),
+        const UiPhotoCard(size: UiPhotoCardSize.wide, title: '', pending: true, pendingLabel: 'Loading the album'),
+      ]);
 }

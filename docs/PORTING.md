@@ -1954,3 +1954,13 @@ have `onOpenChanged`. Another blocking `PopScope` on the same page is told of th
   the semantics tree, drawn transparent, so it isn't announced again.
 - The clock runs in 100ms steps like the toasts', and pauses on hover, focus and drag; let go, it stays at least a second.
 - The hover pill now shows the `unread` badge too, as on the web.
+
+**Photo card (0.140).** `UiPhotoCard` is the web's `ui-photo-card`, with every size (including the new `wide`) and both
+layouts. Where Flutter differs:
+
+- `image` is the web's `src`, `position` (a `UiRepositionPosition`) its `focal`/`position`, `child` its projected content.
+- `onTap` is the web's `href` and `(activate)`; null makes it a plain picture, and `link: true` announces a link.
+- The pressed state is `UiInteractive`'s usual shrink at every size; the web shrinks only `wide`.
+- `ui-photo-grid` is still owed here.
+
+`UiListItem.hintWrap` (already on the web) was missing and is now ported. `UiAvatarTag.showPrefix` is new on both sides.

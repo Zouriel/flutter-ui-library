@@ -3,6 +3,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../docs/doc.dart';
+import 'media_page.dart' show DemoArt;
 
 // Sections added to the Data and Feedback pages by the navdata port. Kept in their own file so the
 // pages' other sections stay untouched.
@@ -163,6 +164,14 @@ class _ListSectionState extends State<_ListSection> {
               child: Text(names[i]),
             ),
         ]),
+        const UiList(bordered: true, children: [
+          UiListItem(
+            title: 'Your photos by Studio Reef',
+            hint: 'A cover thumbnail in the leading slot: UiAvatar with square and dimension. 312 photos, no account needed.',
+            hintWrap: true,
+            leading: UiAvatar(name: 'Studio Reef', image: DemoArt(Color(0xFFF6C08A), Color(0xFF7C3B4C)), square: true, dimension: 72),
+          ),
+        ]),
         UiList(bordered: true, children: [
           UiListItem(
             title: 'Feed photos',
@@ -184,6 +193,7 @@ class _ListSectionState extends State<_ListSection> {
       api: const [
         ApiRow('UiList.bordered', 'bool', 'Border and row rules.', def: 'false'),
         ApiRow('title / hint', 'String?', 'Structured medium title and muted single-line ellipsized hint.'),
+        ApiRow('hintWrap', 'bool', 'The whole hint on as many lines as it needs (0.140.0).', def: 'false'),
         ApiRow('child / leading / trailing', 'Widget?', 'Row content (child optional when title is set).'),
         ApiRow('onTap', 'VoidCallback?', 'Makes the row a button.'),
         ApiRow('selected', 'bool', 'Tinted and announced.', def: 'false'),

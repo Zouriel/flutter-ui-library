@@ -335,7 +335,8 @@ class _MediaPageState extends State<MediaPage> {
           api: const [
             ApiRow('name', 'String', 'The name shown, ellipsised when long; its first letter is the fallback picture.'),
             ApiRow('image', 'ImageProvider?', 'The picture (the web\'s src), decorative. Missing or failing: the first letter.'),
-            ApiRow('prefix', 'String?', 'Words read before the name, e.g. "At" for "At Coco Palm". Not shown.'),
+            ApiRow('prefix', 'String?', 'Words read before the name, e.g. "At" for "At Coco Palm". Not shown unless showPrefix.'),
+            ApiRow('showPrefix', 'bool', 'Shows the prefix too, for a credit: "by Studio Reef". The letter still comes from the name (0.140.0).', def: 'false'),
             ApiRow('variant', 'UiAvatarTagVariant', 'overlay: dark see-through pill for photos; plain: for a normal surface.', def: 'overlay'),
             ApiRow('size', 'UiAvatarTagSize', 'sm: 20dp picture (a post); xs: 16dp picture (a small tile corner).', def: 'sm'),
             ApiRow('glass', 'bool?', 'Blur what is behind the tag and light its rim; null follows the theme config.'),
@@ -1070,6 +1071,7 @@ class AvatarTagDemo extends StatelessWidget {
           ),
           Wrap(spacing: t.space2, runSpacing: t.space2, crossAxisAlignment: WrapCrossAlignment.center, children: const [
             UiAvatarTag(name: 'Bandos Hall', variant: UiAvatarTagVariant.plain),
+            UiAvatarTag(name: 'Studio Reef', prefix: 'by', showPrefix: true, variant: UiAvatarTagVariant.plain),
             UiAvatarTag(name: 'Bandos Hall', variant: UiAvatarTagVariant.plain, size: UiAvatarTagSize.xs),
             UiAvatarTag(name: 'Glass, plain', image: logo, variant: UiAvatarTagVariant.plain, glass: true),
           ]),

@@ -2131,3 +2131,9 @@ Files: `drag/src/draggable.ts`, `drag/src/drop-target.ts`, `drag/src/drag.servic
 Drag an item with a typed payload onto a matching target (mouse after slop, touch after `UI_LONG_PRESS_MS`, keyboard Space/Enter + arrows + Escape, edge auto-scroll, ghost lift, accent ring, reduced motion, live-region announcements).
 - Flutter: `UiDragItem<T>(data, label, enabled, description, feedbackBuilder, onDragStart, onDragCancel, onDragEnd, focusNode, child)`, `UiDropTarget<T>(label, accepts, enabled, onDropped, onHoverChanged, child)`, `UiDragCoordinator`
 - [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+### UiPhotoCard (component, `ui-photo-card`)
+File: `card/src/photo-card.ts`  
+`ui-photo-card` — a card that is a photo: title, description, kicker and badge over it (or under it, `layout="stacked"`). Sizes sm, md, lg, xl, tall and wide (3:2, 21:9 from 40rem of its own width).
+- Flutter: `UiPhotoCard(title, description, kicker, image, alt, position, size, layout, linkLabel, badge, badgeTone, semanticLabel, pending, pendingLabel, onTap, link, child)`; `ui-photo-grid` not ported
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase

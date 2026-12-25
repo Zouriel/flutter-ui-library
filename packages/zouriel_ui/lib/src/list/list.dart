@@ -55,6 +55,7 @@ class UiListItem extends StatelessWidget {
     this.child,
     this.title,
     this.hint,
+    this.hintWrap = false,
     this.leading,
     this.trailing,
     this.onTap,
@@ -65,6 +66,9 @@ class UiListItem extends StatelessWidget {
   final Widget? child;
   final String? title;
   final String? hint;
+
+  /// Show the whole [hint] on as many lines as it needs, instead of one ellipsised line (0.140.0).
+  final bool hintWrap;
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -87,8 +91,8 @@ class UiListItem extends StatelessWidget {
               if (hint != null)
                 Text(
                   hint!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: hintWrap ? null : 1,
+                  overflow: hintWrap ? null : TextOverflow.ellipsis,
                   style: bodyStyle.copyWith(color: t.textMuted),
                 ),
             ],
