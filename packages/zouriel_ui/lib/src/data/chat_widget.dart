@@ -17,6 +17,36 @@ enum UiChatLauncher { hover, floating, draggable }
 /// Which horizontal side [UiChatWidget] docks to (logical: mirrors in RTL).
 enum UiChatPosition { start, end }
 
+/// The [UiChatWidget] launcher's size: [sm] is a 52px bubble, [md] 64px. The hover pill keeps its
+/// height and only takes the smaller icon.
+enum UiChatLauncherSize { sm, md }
+
+/// Room kept free between the window's edges and [UiChatWidget], in logical pixels. An edge left
+/// null keeps its usual gap (docked: 24 at the bottom and side; draggable: 16 on every side).
+@immutable
+class UiChatInsets {
+  const UiChatInsets({this.top, this.bottom, this.side});
+
+  /// Above the chat; the open panel stops here (16 when null).
+  final double? top;
+
+  /// Below the chat, such as an open sheet or a toolbar. Safe-area padding still adds to it.
+  final double? bottom;
+
+  /// The docked side; for the draggable bubble, both sides.
+  final double? side;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UiChatInsets && other.top == top && other.bottom == bottom && other.side == side;
+
+  @override
+  int get hashCode => Object.hash(top, bottom, side);
+
+  @override
+  String toString() => 'UiChatInsets(top: $top, bottom: $bottom, side: $side)';
+}
+
 /// One quick-reply chip in [UiChatActions].
 class UiChatAction {
   const UiChatAction({required this.id, required this.label});
@@ -437,6 +467,10 @@ class _UiChatComposerState extends State<UiChatComposer> {
 /// `ui-chat-widget`: corner launcher (floating, hover pill, or draggable head) that opens a chat
 /// panel with header, optional notice line, auto-scrolling message log, quick-actions slot, and
 /// composer footer slot.
+///
+/// Over an app's own bars, [insets] keeps the launcher and panel clear of a toolbar or a sheet and
+/// follows them as they change; [size] `sm` is a 52px bubble; [busy] turns a ring around the closed
+/// launcher while the assistant works. Escape closes the panel only while focus is in the widget.
 class UiChatWidget extends StatefulWidget {
   const UiChatWidget({
     super.key,
@@ -461,6 +495,10 @@ class UiChatWidget extends StatefulWidget {
     this.onDismissed,
     this.onTeaserDismissed,
     this.onPositionChanged,
+    this.insets = const UiChatInsets(),
+    this.size = UiChatLauncherSize.md,
+    this.busy = false,
+    this.busyLabel = 'Working',
   });
 
   final Widget child;
@@ -484,6 +522,14 @@ class UiChatWidget extends StatefulWidget {
   final VoidCallback? onDismissed;
   final VoidCallback? onTeaserDismissed;
   final ValueChanged<Offset>? onPositionChanged;
+  final UiChatInsets insets;
+  final UiChatLauncherSize size;
+
+  /// The assistant is working: a ring turns around the launcher while the panel is closed.
+  final bool busy;
+
+  /// Read after [launcherLabel] while [busy] and closed.
+  final String busyLabel;
 
   @override
   State<UiChatWidget> createState() => _UiChatWidgetState();
@@ -493,7 +539,13 @@ class _UiChatWidgetState extends State<UiChatWidget> {
   bool _teaserGone = false;
   bool _hidden = false;
   bool _dragging = false;
-  Offset? _headOffset;
+  /// Where the draggable head is while it is dragged.
+  Offset? _dragOffset;
+
+  /// Where the person left it: a side and a height. [UiChatWidget.insets] move the head that is
+  /// drawn, never these, so it goes back when there is room again.
+  bool? _restLeft;
+  double? _restY;
   final ScrollController _scroll = ScrollController();
   final FocusNode _panelFocus = FocusNode(debugLabel: 'chat panel');
   final FocusNode _launcherFocus = FocusNode(debugLabel: 'chat launcher');
@@ -526,14 +578,34 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     super.dispose();
   }
 
+  bool get _small => widget.size == UiChatLauncherSize.sm;
+
+  /// The launcher's height (and, unless it is the hover pill, its width).
+  double get _extent => _small && widget.launcher != UiChatLauncher.hover ? 52 : 64;
+
+  /// Where the draggable head may be. Resting, it keeps the insets (16 where none is given);
+  /// dragged, it may go 8 closer to an edge.
+  ({double minX, double maxX, double minY, double maxY}) _bounds(Size screen, {bool drag = false}) {
+    final s = _extent;
+    final slack = drag ? 8.0 : 0.0;
+    double gap(double? v) => math.max(0.0, (v ?? 16.0) - slack);
+    final side = math.min(gap(widget.insets.side), math.max(0.0, screen.width - s));
+    final maxY = math.max(0.0, screen.height - s - gap(widget.insets.bottom));
+    return (
+      minX: side,
+      maxX: math.max(side, screen.width - s - side),
+      minY: math.min(gap(widget.insets.top), maxY),
+      maxY: maxY,
+    );
+  }
+
   Offset _resolvedHead(Size screen) {
-    if (_headOffset != null) return _headOffset!;
+    if (_dragOffset != null) return _dragOffset!;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final onStart = widget.position == UiChatPosition.start;
-    final onLeft = isRtl ? !onStart : onStart;
-    final x = onLeft ? 16.0 : math.max(16.0, screen.width - 80);
-    final y = math.max(16.0, screen.height - 80);
-    return Offset(x, y);
+    final onLeft = _restLeft ?? (isRtl ? !onStart : onStart);
+    final b = _bounds(screen);
+    return Offset(onLeft ? b.minX : b.maxX, (_restY ?? b.maxY).clamp(b.minY, b.maxY).toDouble());
   }
 
   void _setOpen(bool v) => widget.onOpenChanged?.call(v);
@@ -547,29 +619,46 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final atStart = widget.position == UiChatPosition.start;
 
+    // Only an open panel takes Escape, and key events reach this only while focus is inside; closed,
+    // the key is left to whatever is around the widget.
+    final escape = <ShortcutActivator, VoidCallback>{
+      if (widget.open) const SingleActivator(LogicalKeyboardKey.escape): () => _setOpen(false),
+    };
+    // The height "as usual" for the panel; the insets only ever take away from it.
+    final usualHeight = math.min(600.0, math.max(240.0, screen.height - 140));
+
     if (widget.open && isPhone) {
       return Positioned.fill(
         child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => _setOpen(false)},
+          bindings: escape,
           child: _buildPanel(context, t, fullScreen: true, safePadding: media.padding),
         ),
       );
     }
 
     if (widget.launcher == UiChatLauncher.draggable) {
+      final s = _extent;
       final head = _resolvedHead(screen);
-      final headOnLeft = head.dx + 32 < screen.width / 2;
+      final headOnLeft = head.dx + s / 2 < screen.width / 2;
+      final rest = _bounds(screen);
+      final floor = math.min(widget.insets.bottom ?? 16.0, math.max(0.0, screen.height - s));
+      final ceiling = math.min(widget.insets.top ?? 16.0, math.max(0.0, screen.height - floor));
+      final panelHeight = math.max(0.0, math.min(usualHeight, screen.height - ceiling - floor));
+      // Level with the head's bottom, moved as far as needed to stay between the insets.
+      final panelBottom = math.max(floor, math.min(screen.height - head.dy - s, screen.height - ceiling - panelHeight));
+      // A bottom inset lifts the drop target with the head, so it can still be reached.
+      final dropLift = math.max(0.0, floor - 16);
       return Positioned.fill(
         child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => _setOpen(false)},
+          bindings: escape,
           child: Stack(
             children: [
               if (widget.open)
                 Positioned(
-                  left: headOnLeft ? head.dx + 76 : null,
+                  left: headOnLeft ? head.dx + s + 12 : null,
                   right: headOnLeft ? null : screen.width - head.dx + 12,
-                  bottom: math.max(16.0, screen.height - head.dy - 64),
-                  child: _buildPanel(context, t, fullScreen: false, safePadding: EdgeInsets.zero),
+                  bottom: panelBottom,
+                  child: _buildPanel(context, t, fullScreen: false, safePadding: EdgeInsets.zero, height: panelHeight),
                 ),
               if (!_hidden)
                 AnimatedPositioned(
@@ -578,47 +667,50 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                   left: head.dx,
                   top: head.dy,
                   child: GestureDetector(
-                    onPanStart: (_) => setState(() => _dragging = true),
+                    onPanStart: (_) => setState(() {
+                      _dragOffset = _resolvedHead(screen);
+                      _dragging = true;
+                    }),
                     onPanUpdate: (d) {
-                      final cur = _resolvedHead(screen);
+                      final next = _resolvedHead(screen) + d.delta;
+                      final b = _bounds(screen, drag: true);
                       setState(() {
-                        _headOffset = Offset(
-                          (cur.dx + d.delta.dx).clamp(8.0, math.max(8.0, screen.width - 72)),
-                          (cur.dy + d.delta.dy).clamp(8.0, math.max(8.0, screen.height - 72)),
+                        _dragOffset = Offset(
+                          next.dx.clamp(b.minX, b.maxX).toDouble(),
+                          next.dy.clamp(b.minY, b.maxY).toDouble(),
                         );
                       });
                     },
                     onPanEnd: (d) {
                       final cur = _resolvedHead(screen);
-                      final dropCenter = Offset(screen.width / 2, screen.height - 56);
-                      final headCenter = cur + const Offset(32, 32);
+                      final dropCenter = Offset(screen.width / 2, screen.height - 56 - dropLift);
+                      final headCenter = cur + Offset(s / 2, s / 2);
                       if ((headCenter - dropCenter).distance < 56) {
                         setState(() {
                           _dragging = false;
+                          _dragOffset = null;
                           _hidden = true;
                         });
                         widget.onDismissed?.call();
                         return;
                       }
                       final vx = d.velocity.pixelsPerSecond.dx;
-                      final rightEdge = math.max(16.0, screen.width - 80);
-                      final x = vx.abs() > 300
-                          ? (vx < 0 ? 16.0 : rightEdge)
-                          : (headCenter.dx < screen.width / 2 ? 16.0 : rightEdge);
-                      final y = cur.dy.clamp(16.0, math.max(16.0, screen.height - 80)).toDouble();
-                      final snapped = Offset(x, y);
+                      final left = vx.abs() > 300 ? vx < 0 : headCenter.dx < screen.width / 2;
+                      final y = cur.dy.clamp(rest.minY, rest.maxY).toDouble();
                       setState(() {
                         _dragging = false;
-                        _headOffset = snapped;
+                        _dragOffset = null;
+                        _restLeft = left;
+                        _restY = y;
                       });
-                      widget.onPositionChanged?.call(snapped);
+                      widget.onPositionChanged?.call(Offset(left ? rest.minX : rest.maxX, y));
                     },
                     child: _buildLauncher(context, t),
                   ),
                 ),
               if (_dragging)
                 Positioned(
-                  bottom: 28 + media.padding.bottom,
+                  bottom: 28 + media.padding.bottom + dropLift,
                   left: screen.width / 2 - 28,
                   child: Container(
                     width: 56,
@@ -641,33 +733,47 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     final alignEnd = atStart ? (isRtl ? Alignment.bottomRight : Alignment.bottomLeft) : (isRtl ? Alignment.bottomLeft : Alignment.bottomRight);
     final crossAlign = atStart ? CrossAxisAlignment.start : CrossAxisAlignment.end;
 
+    final extent = _extent;
+    final dockedLeft = isRtl ? !atStart : atStart;
+    final sideGap = widget.insets.side ?? t.space6;
+    final room = math.max(0.0, screen.height - media.padding.vertical - extent);
+    final bottomGap = math.min(widget.insets.bottom ?? t.space6, room);
+    final topGap = math.min(widget.insets.top ?? 16.0, math.max(0.0, room - bottomGap));
+
     return Positioned.fill(
       child: CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => _setOpen(false)},
+        bindings: escape,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            t.space6 + media.padding.left,
-            t.space6 + media.padding.top,
-            t.space6 + media.padding.right,
-            t.space6 + media.padding.bottom,
+            (dockedLeft ? sideGap : t.space6) + media.padding.left,
+            topGap + media.padding.top,
+            (dockedLeft ? t.space6 : sideGap) + media.padding.right,
+            bottomGap + media.padding.bottom,
           ),
-          child: Align(
-            alignment: alignEnd,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: crossAlign,
-              spacing: t.space3,
-              children: [
-                if (widget.open) _buildPanel(context, t, fullScreen: false, safePadding: EdgeInsets.zero),
-                if (widget.teaser != null &&
-                    widget.teaser!.isNotEmpty &&
-                    widget.launcher == UiChatLauncher.floating &&
-                    !widget.open &&
-                    !_teaserGone)
-                  _buildTeaser(context, t),
-                if (!_hidden) _buildLauncher(context, t),
-              ],
-            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final above = _hidden ? 0.0 : extent + t.space3;
+              final panelHeight = math.max(0.0, math.min(usualHeight, constraints.maxHeight - above));
+              return Align(
+                alignment: alignEnd,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: crossAlign,
+                  spacing: t.space3,
+                  children: [
+                    if (widget.open)
+                      _buildPanel(context, t, fullScreen: false, safePadding: EdgeInsets.zero, height: panelHeight),
+                    if (widget.teaser != null &&
+                        widget.teaser!.isNotEmpty &&
+                        widget.launcher == UiChatLauncher.floating &&
+                        !widget.open &&
+                        !_teaserGone)
+                      _buildTeaser(context, t),
+                    if (!_hidden) _buildLauncher(context, t),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -714,18 +820,22 @@ class _UiChatWidgetState extends State<UiChatWidget> {
   }
 
   Widget _buildLauncher(BuildContext context, UiTokens t) {
+    final working = widget.busy && !widget.open;
+    final semanticLabel = working ? '${widget.launcherLabel}, ${widget.busyLabel}' : widget.launcherLabel;
+    final extent = _extent;
+
     if (widget.launcher == UiChatLauncher.hover) {
       return UiInteractive(
         focusNode: _launcherFocus,
         onTap: () => _setOpen(!widget.open),
-        semanticLabel: widget.launcherLabel,
+        semanticLabel: semanticLabel,
         builder: (context, s) {
           final expanded = s.hovered || s.focused;
-          return AnimatedContainer(
+          final pill = AnimatedContainer(
             duration: context.uiAnimate ? t.motionBase : Duration.zero,
             curve: t.easeStandard,
             height: 64,
-            padding: EdgeInsetsDirectional.fromSTEB(17, 0, expanded ? 22 : 17, 0),
+            padding: EdgeInsetsDirectional.fromSTEB(_small ? 19 : 17, 0, expanded ? 22 : (_small ? 19 : 17), 0),
             decoration: BoxDecoration(
               color: t.primary,
               borderRadius: BorderRadius.circular(32),
@@ -737,7 +847,7 @@ class _UiChatWidgetState extends State<UiChatWidget> {
               children: [
                 UiIcon(
                   widget.open ? HugeIcons.strokeRoundedArrowDown01 : HugeIcons.strokeRoundedSparkles,
-                  size: 30,
+                  size: _small ? 26 : 30,
                   color: t.primaryContrast,
                 ),
                 if (expanded)
@@ -761,6 +871,21 @@ class _UiChatWidgetState extends State<UiChatWidget> {
               ],
             ),
           );
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              pill,
+              // Around the pill's icon, inside the pill, as on the web.
+              if (working)
+                PositionedDirectional(
+                  start: 3,
+                  top: 3,
+                  width: 58,
+                  height: 58,
+                  child: _ring(t.primaryContrast),
+                ),
+            ],
+          );
         },
       );
     }
@@ -768,13 +893,13 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     return UiInteractive(
       focusNode: _launcherFocus,
       onTap: () => _setOpen(!widget.open),
-      semanticLabel: widget.launcherLabel,
+      semanticLabel: semanticLabel,
       builder: (context, s) => Stack(
         clipBehavior: Clip.none,
         children: [
           Container(
-            width: 64,
-            height: 64,
+            width: extent,
+            height: extent,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: t.primary,
@@ -783,10 +908,13 @@ class _UiChatWidgetState extends State<UiChatWidget> {
             ),
             child: UiIcon(
               widget.open ? HugeIcons.strokeRoundedArrowDown01 : HugeIcons.strokeRoundedAiChat02,
-              size: widget.open ? 30 : 32,
+              size: _small ? 26 : (widget.open ? 30 : 32),
               color: t.primaryContrast,
             ),
           ),
+          // 2.5px wide, 3px clear of the button.
+          if (working)
+            Positioned(left: -5.5, top: -5.5, right: -5.5, bottom: -5.5, child: _ring(t.accent)),
           if (widget.unread > 0 && !widget.open)
             PositionedDirectional(
               top: -3,
@@ -811,7 +939,18 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     );
   }
 
-  Widget _buildPanel(BuildContext context, UiTokens t, {required bool fullScreen, required EdgeInsets safePadding}) {
+  Widget _ring(Color color) => IgnorePointer(
+        key: const ValueKey('ui-chat-launcher-ring'),
+        child: _LauncherRing(color: color),
+      );
+
+  Widget _buildPanel(
+    BuildContext context,
+    UiTokens t, {
+    required bool fullScreen,
+    required EdgeInsets safePadding,
+    double? height,
+  }) {
     final screen = MediaQuery.sizeOf(context);
     return Focus(
       focusNode: _panelFocus,
@@ -822,7 +961,7 @@ class _UiChatWidgetState extends State<UiChatWidget> {
         label: widget.title,
         child: Container(
           width: fullScreen ? screen.width : 380,
-          height: fullScreen ? screen.height : math.min(600, math.max(240, screen.height - 140)),
+          height: fullScreen ? screen.height : height,
           decoration: BoxDecoration(
             color: t.surface,
             border: fullScreen ? null : Border.all(color: t.border),
@@ -830,107 +969,184 @@ class _UiChatWidgetState extends State<UiChatWidget> {
             boxShadow: fullScreen ? null : t.shadow3,
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: EdgeInsets.fromLTRB(
-                  t.space3,
-                  14 + (fullScreen ? safePadding.top : 0),
-                  t.space3,
-                  14,
-                ),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.borderSubtle))),
-                child: Row(
-                  spacing: t.space3,
+          // Squeezed below its header and footer (large insets), the panel clips instead of overflowing.
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final laidOut = fullScreen ? box.maxHeight : math.max(box.maxHeight, 238.0);
+              return OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: laidOut,
+                maxHeight: laidOut,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
-                      width: 44,
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: t.primary, shape: BoxShape.circle),
-                      child: widget.avatar ??
-                          UiIcon(HugeIcons.strokeRoundedSparkles, size: 26, color: t.primaryContrast),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      padding: EdgeInsets.fromLTRB(
+                        t.space3,
+                        14 + (fullScreen ? safePadding.top : 0),
+                        t.space3,
+                        14,
+                      ),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.borderSubtle))),
+                      child: Row(
+                        spacing: t.space3,
                         children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              widget.title,
-                              style: context.uiText.label.copyWith(fontSize: 16 * t.fontScale, color: t.text),
+                          Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: t.primary, shape: BoxShape.circle),
+                            child: widget.avatar ??
+                                UiIcon(HugeIcons.strokeRoundedSparkles, size: 26, color: t.primaryContrast),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    widget.title,
+                                    style: context.uiText.label.copyWith(fontSize: 16 * t.fontScale, color: t.text),
+                                  ),
+                                ),
+                                if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
+                                  Text(
+                                    widget.subtitle!,
+                                    style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, color: t.textMuted),
+                                  ),
+                              ],
                             ),
                           ),
-                          if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
-                            Text(
-                              widget.subtitle!,
-                              style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, color: t.textMuted),
+                          if (widget.headerActions != null) widget.headerActions!,
+                          UiInteractive(
+                            onTap: () => _setOpen(false),
+                            semanticLabel: widget.closeLabel,
+                            builder: (context, s) => Container(
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: s.hovered ? t.surfaceHover : null,
+                                shape: BoxShape.circle,
+                                boxShadow: s.focused ? t.focusRing : null,
+                              ),
+                              child: UiIcon(HugeIcons.strokeRoundedArrowDown01, size: 20, color: t.icon),
                             ),
+                          ),
                         ],
                       ),
                     ),
-                    if (widget.headerActions != null) widget.headerActions!,
-                    UiInteractive(
-                      onTap: () => _setOpen(false),
-                      semanticLabel: widget.closeLabel,
-                      builder: (context, s) => Container(
-                        width: 40,
-                        height: 40,
-                        alignment: Alignment.center,
+                    if (widget.notice != null && widget.notice!.isNotEmpty)
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: t.space4, vertical: t.space2),
                         decoration: BoxDecoration(
-                          color: s.hovered ? t.surfaceHover : null,
-                          shape: BoxShape.circle,
-                          boxShadow: s.focused ? t.focusRing : null,
+                          color: t.surfaceSubtle,
+                          border: Border(bottom: BorderSide(color: t.borderSubtle)),
                         ),
-                        child: UiIcon(HugeIcons.strokeRoundedArrowDown01, size: 20, color: t.icon),
+                        child: Row(
+                          spacing: t.space2,
+                          children: [
+                            UiIcon(HugeIcons.strokeRoundedInformationCircle, size: 15, color: t.info),
+                            Expanded(
+                              child: Text(
+                                widget.notice!,
+                                style: context.uiText.body.copyWith(fontSize: 12.5, color: t.textSecondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        controller: _scroll,
+                        padding: EdgeInsets.all(t.space4),
+                        child: widget.child,
                       ),
                     ),
+                    if (widget.quickActions != null)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(t.space4, 0, t.space4, t.space3),
+                        child: widget.quickActions!,
+                      ),
+                    if (widget.footer != null)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: fullScreen ? safePadding.bottom : 0),
+                        child: widget.footer!,
+                      ),
                   ],
                 ),
-              ),
-              if (widget.notice != null && widget.notice!.isNotEmpty)
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: t.space4, vertical: t.space2),
-                  decoration: BoxDecoration(
-                    color: t.surfaceSubtle,
-                    border: Border(bottom: BorderSide(color: t.borderSubtle)),
-                  ),
-                  child: Row(
-                    spacing: t.space2,
-                    children: [
-                      UiIcon(HugeIcons.strokeRoundedInformationCircle, size: 15, color: t.info),
-                      Expanded(
-                        child: Text(
-                          widget.notice!,
-                          style: context.uiText.body.copyWith(fontSize: 12.5, color: t.textSecondary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  padding: EdgeInsets.all(t.space4),
-                  child: widget.child,
-                ),
-              ),
-              if (widget.quickActions != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(t.space4, 0, t.space4, t.space3),
-                  child: widget.quickActions!,
-                ),
-              if (widget.footer != null)
-                Padding(
-                  padding: EdgeInsets.only(bottom: fullScreen ? safePadding.bottom : 0),
-                  child: widget.footer!,
-                ),
-            ],
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+/// The turning arc around a busy launcher: a quarter turn long, one turn every 1.1s. With motion off
+/// it is a full, still ring.
+class _LauncherRing extends StatefulWidget {
+  const _LauncherRing({required this.color});
+
+  final Color color;
+
+  @override
+  State<_LauncherRing> createState() => _LauncherRingState();
+}
+
+class _LauncherRingState extends State<_LauncherRing> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.uiAnimate) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+        turns: _controller,
+        child: CustomPaint(painter: _RingPainter(widget.color, full: !context.uiAnimate)),
+      );
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.color, {required this.full});
+
+  final Color color;
+  final bool full;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = 2.5;
+    final rect = (Offset.zero & size).deflate(width / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..color = color;
+    if (full) {
+      canvas.drawCircle(rect.center, rect.shortestSide / 2, paint);
+    } else {
+      canvas.drawArc(rect, -3 * math.pi / 4, math.pi / 2, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.color != color || old.full != full;
 }

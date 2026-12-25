@@ -38,6 +38,11 @@ class _DataPageState extends State<DataPage> {
   UiChatBubbleSide _bubbleSide = UiChatBubbleSide.right;
   TextDirection _bubbleDir = TextDirection.rtl;
   bool _showTyping = false;
+  bool _chatOpen = false;
+  bool _chatBusy = false;
+  bool _chatSheet = false;
+  UiChatLauncher _chatLauncher = UiChatLauncher.floating;
+  UiChatLauncherSize _chatSize = UiChatLauncherSize.md;
   UiFeatureLayout _ftLayout = UiFeatureLayout.vertical;
   UiSize _ftSize = UiSize.md;
   int _ftTaps = 0;
@@ -52,6 +57,47 @@ class _DataPageState extends State<DataPage> {
   ];
   static final _mint = UiFeatureCardColors.tryParse(surface: '#E1F4EF', accent: '#4B8791');
   static final _blue = UiFeatureCardColors.tryParse(surface: '#E5F0FA', accent: '#4B8791');
+
+  /// A boxed "window" for the live chat widget: it takes the box's size as the screen's.
+  Widget _chatStage(BuildContext context) {
+    final t = context.ui;
+    const height = 520.0;
+    const sheet = 140.0;
+    return Container(
+      key: const ValueKey('chat-widget-stage'),
+      height: height,
+      decoration: BoxDecoration(border: Border.all(color: t.border), borderRadius: BorderRadius.circular(t.radiusLg)),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, box) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(size: box.biggest, padding: EdgeInsets.zero),
+          child: Stack(children: [
+            if (_chatSheet)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: sheet,
+                child: ColoredBox(color: t.surfaceSubtle, child: const Center(child: Text('A sheet'))),
+              ),
+            UiChatWidget(
+              open: _chatOpen,
+              onOpenChanged: (v) => setState(() => _chatOpen = v),
+              launcher: _chatLauncher,
+              size: _chatSize,
+              busy: _chatBusy,
+              insets: _chatSheet ? const UiChatInsets(bottom: sheet + 16) : const UiChatInsets(),
+              title: 'Demo assistant',
+              launcherLabel: 'Open the demo assistant',
+              closeLabel: 'Close the demo assistant',
+              footer: UiChatComposer(onSend: (_) {}),
+              child: const UiChatBubble(child: Text('How can I help?')),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +221,7 @@ class _DataPageState extends State<DataPage> {
         DocSection(
           name: 'Chat widget',
           widget: 'UiChatWidget · UiChatComposer · UiChatTyping · UiChatActions · UiChatSource',
-          summary: 'Corner launcher (floating, hover pill, or draggable head) that opens a chat panel with header, optional notice line, auto-scrolling message log, quick-actions slot (UiChatActions), typing indicator (UiChatTyping), citation chips (UiChatSource), and multiline composer (UiChatComposer).',
+          summary: 'Corner launcher (floating, hover pill, or draggable head) that opens a chat panel with header, optional notice line, auto-scrolling message log, quick-actions slot (UiChatActions), typing indicator (UiChatTyping), citation chips (UiChatSource), and multiline composer (UiChatComposer). Escape closes the panel while focus is in the chat.',
           demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space2, children: [
             const UiChatBubble(child: Text('You can apply online before 1 December 2026.')),
             const Wrap(spacing: 6, children: [
@@ -194,8 +240,26 @@ class _DataPageState extends State<DataPage> {
               if (_showTyping) const UiChatTyping(),
             ]),
             UiChatComposer(attach: true, onSend: (_) {}),
+            Wrap(spacing: t.space2, runSpacing: t.space2, children: [
+              UiSegmented<UiChatLauncher>(
+                value: _chatLauncher,
+                onChanged: (v) => setState(() => _chatLauncher = v),
+                options: [for (final v in UiChatLauncher.values) UiSegmentedOption(value: v, label: v.name)],
+              ),
+              UiSegmented<UiChatLauncherSize>(
+                value: _chatSize,
+                onChanged: (v) => setState(() => _chatSize = v),
+                options: const [
+                  UiSegmentedOption(value: UiChatLauncherSize.sm, label: 'Small bubble'),
+                  UiSegmentedOption(value: UiChatLauncherSize.md, label: 'Medium bubble'),
+                ],
+              ),
+              UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatBusy = !_chatBusy), child: Text(_chatBusy ? 'Stop working' : 'Start working')),
+              UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatSheet = !_chatSheet), child: Text(_chatSheet ? 'Close the sheet' : 'Open a sheet below')),
+            ]),
+            _chatStage(context),
           ]),
-          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)",
+          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  insets: UiChatInsets(bottom: sheetHeight + 16),\n  size: UiChatLauncherSize.sm,\n  busy: thinking,\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)",
           api: const [
             ApiRow('open / onOpenChanged', 'bool / ValueChanged<bool>?', 'Two-way open state of the chat panel.', def: 'false'),
             ApiRow('launcher', 'UiChatLauncher', 'floating, hover, or draggable.', def: 'floating'),
@@ -203,6 +267,9 @@ class _DataPageState extends State<DataPage> {
             ApiRow('unread', 'int', 'Unread count badge on the launcher.', def: '0'),
             ApiRow('title / subtitle / notice', 'String / String? / String?', 'Header title, subtitle, and optional notice strip.'),
             ApiRow('teaser / label / hint', 'String? / String / String', 'One-time teaser above floating launcher; two-line copy in hover pill.'),
+            ApiRow('insets', 'UiChatInsets', 'top, bottom and side room kept between the window\'s edges and the chat. An edge left null keeps its usual gap (24 docked, 16 draggable; the open panel stops 16 from the top). The panel shrinks to fit; the draggable head moves clear and goes back when there is room.', def: 'UiChatInsets()'),
+            ApiRow('size', 'UiChatLauncherSize', 'sm (52px bubble, 26px icon) or md (64px). The hover pill keeps its height and takes the smaller icon.', def: 'md'),
+            ApiRow('busy / busyLabel', 'bool / String', 'While busy and closed, a ring turns around the launcher (still with reduced motion) and busyLabel is read after launcherLabel.', def: "false / 'Working'"),
           ],
         ),
         DocSection(
