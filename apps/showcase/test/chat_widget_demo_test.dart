@@ -34,6 +34,20 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('How can I help?'), findsOneWidget);
+
+      // A new message, twice in the same words: beside the launcher, then only the badge.
+      final preview = find.byKey(const ValueKey('ui-chat-preview'));
+      for (final unread in ['2', '3']) {
+        await press('A new message');
+        expect(preview, findsOneWidget);
+        expect(tester.getRect(stage).contains(tester.getRect(preview).topLeft), isTrue);
+        expect(find.descendant(of: stage, matching: find.text(unread)), findsNothing);
+        for (var i = 0; i < 70; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(preview, findsNothing);
+        expect(find.descendant(of: stage, matching: find.text(unread)), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     });
   }

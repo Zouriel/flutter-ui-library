@@ -1946,3 +1946,11 @@ changes (`ScrollPhysics`, the web's "pinned" within 48px). Where Flutter differs
 **Chat widget: avatar closes, `closeOnBack`.** Tapping the header avatar closes the panel (pointer only). `closeOnBack`
 (default false) makes the system back close an open panel, through `PopScope`, so the widget must be inside a route and
 have `onOpenChanged`. Another blocking `PopScope` on the same page is told of the same back press too.
+
+**Chat widget: message preview (0.135).** `preview`, `previewId`, `previewDuration` (a `Duration`; the web takes ms),
+`previewCloseLabel` and `onPreviewClosed` (web `(previewClosed)`) with `UiChatPreviewCloseReason`. Where Flutter differs:
+
+- The bubble's text is itself the live region; the web keeps a hidden `role="status"` outside it. During a drag it stays in
+  the semantics tree, drawn transparent, so it isn't announced again.
+- The clock runs in 100ms steps like the toasts', and pauses on hover, focus and drag; let go, it stays at least a second.
+- The hover pill now shows the `unread` badge too, as on the web.

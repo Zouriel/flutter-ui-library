@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -46,6 +47,9 @@ class UiChatInsets {
   @override
   String toString() => 'UiChatInsets(top: $top, bottom: $bottom, side: $side)';
 }
+
+/// Why a [UiChatWidget.preview] went away: its time was up, the person closed it, or the chat was opened.
+enum UiChatPreviewCloseReason { timeout, dismissed, opened }
 
 /// One quick-reply chip in [UiChatActions].
 class UiChatAction {
@@ -474,6 +478,10 @@ class _UiChatComposerState extends State<UiChatComposer> {
 /// with [closeOnBack] the system back closes it too. Tapping the header's avatar closes the panel, as the
 /// arrow does. A log showing its newest message stays at the end when a message arrives or its height
 /// changes.
+///
+/// Message preview: set [preview] to a new message's text and it shows in a small bubble beside the
+/// closed launcher for [previewDuration], then fades into the [unread] badge. Give each message its own
+/// [previewId] (or set [preview] back to null in between) so the same words sent twice show twice.
 class UiChatWidget extends StatefulWidget {
   const UiChatWidget({
     super.key,
@@ -503,6 +511,11 @@ class UiChatWidget extends StatefulWidget {
     this.busy = false,
     this.busyLabel = 'Working',
     this.closeOnBack = false,
+    this.preview,
+    this.previewId,
+    this.previewDuration = const Duration(seconds: 6),
+    this.previewCloseLabel = 'Dismiss the message',
+    this.onPreviewClosed,
   });
 
   final Widget child;
@@ -540,6 +553,25 @@ class UiChatWidget extends StatefulWidget {
   /// [onOpenChanged]: without it back is left alone.
   final bool closeOnBack;
 
+  /// A new message's text, shown in a small bubble beside the closed launcher for [previewDuration];
+  /// the [unread] badge waits until it has gone. It shows when this becomes a new non-empty text (also
+  /// a first one), or when [previewId] changes. Arriving while the chat is open, it is not shown later
+  /// either. Back to null takes it away. Plain text, cut after three lines; it is announced in full, so
+  /// keep it to a sentence or two.
+  final String? preview;
+
+  /// The message's own id. With it, the same words sent twice show twice (else set [preview] to null
+  /// in between).
+  final Object? previewId;
+
+  /// How long the preview stays; hovering or focusing it stops the clock. Zero keeps it until it is
+  /// closed.
+  final Duration previewDuration;
+  final String previewCloseLabel;
+
+  /// The preview went away by itself, was closed, or the chat was opened; not when the app took it away.
+  final ValueChanged<UiChatPreviewCloseReason>? onPreviewClosed;
+
   @override
   State<UiChatWidget> createState() => _UiChatWidgetState();
 }
@@ -559,6 +591,69 @@ class _UiChatWidgetState extends State<UiChatWidget> {
   final FocusNode _panelFocus = FocusNode(debugLabel: 'chat panel');
   final FocusNode _launcherFocus = FocusNode(debugLabel: 'chat launcher');
 
+  /// The text in the preview bubble, still set while it fades out ([_previewLeaving]).
+  String? _previewText;
+  bool _previewLeaving = false;
+
+  /// A preview has come and gone, so the badge takes over from it with a small pop.
+  bool _previewed = false;
+  bool _previewHovered = false;
+  bool _previewFocused = false;
+  Duration _previewLeft = Duration.zero;
+  Timer? _previewTick;
+
+  static const Duration _previewStep = Duration(milliseconds: 100);
+
+  bool get _previewUp => _previewText != null && !_previewLeaving;
+
+  // The next four change state without setState: they also run from didUpdateWidget.
+  void _takePreview() {
+    final text = widget.preview?.trim() ?? '';
+    if (text.isEmpty) {
+      if (_previewUp) _fadePreview();
+      return;
+    }
+    if (widget.open || _hidden) return;
+    _previewText = text;
+    _previewLeaving = false;
+    _previewLeft = widget.previewDuration;
+    _previewTick?.cancel();
+    _previewTick = widget.previewDuration > Duration.zero ? Timer.periodic(_previewStep, (_) => _onPreviewTick()) : null;
+  }
+
+  void _fadePreview() {
+    _previewTick?.cancel();
+    _previewTick = null;
+    _previewed = true;
+    _previewLeaving = true;
+  }
+
+  void _dropPreview() {
+    _previewTick?.cancel();
+    _previewTick = null;
+    _previewText = null;
+    _previewLeaving = false;
+    _previewHovered = _previewFocused = false;
+  }
+
+  void _onPreviewTick() {
+    if (_previewHovered || _previewFocused || _dragging) {
+      // Let go near the end, it still stays a moment.
+      if (_previewLeft < const Duration(seconds: 1)) _previewLeft = const Duration(seconds: 1);
+      return;
+    }
+    _previewLeft -= _previewStep;
+    if (_previewLeft <= Duration.zero) _endPreview(UiChatPreviewCloseReason.timeout);
+  }
+
+  void _endPreview(UiChatPreviewCloseReason reason) {
+    if (!_previewUp) return;
+    // Closed from the keyboard, the focus goes to what is left: the launcher.
+    if (_previewFocused && reason == UiChatPreviewCloseReason.dismissed) _launcherFocus.requestFocus();
+    setState(_fadePreview);
+    widget.onPreviewClosed?.call(reason);
+  }
+
   void _showNewest() {
     if (mounted && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
   }
@@ -568,15 +663,21 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     super.initState();
     // Built already open, the log starts at its newest message, as when it is opened.
     if (widget.open) WidgetsBinding.instance.addPostFrameCallback((_) => _showNewest());
+    _takePreview();
   }
 
   @override
   void didUpdateWidget(UiChatWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.preview != oldWidget.preview || widget.previewId != oldWidget.previewId) _takePreview();
     if (widget.open != oldWidget.open) {
       if (widget.open) {
+        final hadPreview = _previewUp;
+        if (hadPreview) _previewed = true;
+        _dropPreview();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
+          if (hadPreview) widget.onPreviewClosed?.call(UiChatPreviewCloseReason.opened);
           _panelFocus.requestFocus();
           _showNewest();
         });
@@ -590,6 +691,7 @@ class _UiChatWidgetState extends State<UiChatWidget> {
 
   @override
   void dispose() {
+    _previewTick?.cancel();
     _scroll.dispose();
     _panelFocus.dispose();
     _launcherFocus.dispose();
@@ -648,10 +750,12 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final atStart = widget.position == UiChatPosition.start;
 
-    // Only an open panel takes Escape, and key events reach this only while focus is inside; closed,
-    // the key is left to whatever is around the widget.
+    // Only an open panel or a preview takes Escape, and key events reach this only while focus is
+    // inside; closed, the key is left to whatever is around the widget.
     final escape = <ShortcutActivator, VoidCallback>{
-      if (widget.open) const SingleActivator(LogicalKeyboardKey.escape): () => _setOpen(false),
+      if (widget.open) const SingleActivator(LogicalKeyboardKey.escape): () => _setOpen(false)
+      else if (_previewUp)
+        const SingleActivator(LogicalKeyboardKey.escape): () => _endPreview(UiChatPreviewCloseReason.dismissed),
     };
     // The height "as usual" for the panel; the insets only ever take away from it.
     final usualHeight = math.min(600.0, math.max(240.0, screen.height - 140));
@@ -670,6 +774,7 @@ class _UiChatWidgetState extends State<UiChatWidget> {
       final head = _resolvedHead(screen);
       final headOnLeft = head.dx + s / 2 < screen.width / 2;
       final rest = _bounds(screen);
+      final headUp = head.dy + s / 2 < screen.height / 2;
       final floor = math.min(widget.insets.bottom ?? 16.0, math.max(0.0, screen.height - s));
       final ceiling = math.min(widget.insets.top ?? 16.0, math.max(0.0, screen.height - floor));
       final panelHeight = math.max(0.0, math.min(usualHeight, screen.height - ceiling - floor));
@@ -720,6 +825,8 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                           _dragOffset = null;
                           _hidden = true;
                         });
+                        _endPreview(UiChatPreviewCloseReason.dismissed);
+                        setState(_dropPreview);
                         widget.onDismissed?.call();
                         return;
                       }
@@ -735,6 +842,21 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                       widget.onPositionChanged?.call(Offset(left ? rest.minX : rest.maxX, y));
                     },
                     child: _buildLauncher(context, t),
+                  ),
+                ),
+              if (_previewText != null)
+                AnimatedPositioned(
+                  key: const ValueKey('ui-chat-preview-place'),
+                  duration: _dragging || !context.uiAnimate ? Duration.zero : t.motionBase,
+                  curve: t.easeDecelerate,
+                  left: headOnLeft ? head.dx + s + _previewGap : null,
+                  right: headOnLeft ? null : screen.width - head.dx + _previewGap,
+                  top: headUp ? head.dy : null,
+                  bottom: headUp ? null : screen.height - head.dy - s,
+                  child: ConstrainedBox(
+                    // The insets are kept on its far side too.
+                    constraints: BoxConstraints(maxWidth: math.max(0.0, rest.maxX - rest.minX - _previewGap)),
+                    child: _buildPreview(launcherLeft: headOnLeft, hangs: headUp),
                   ),
                 ),
               if (_dragging)
@@ -796,9 +918,31 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                         widget.teaser!.isNotEmpty &&
                         widget.launcher == UiChatLauncher.floating &&
                         !widget.open &&
-                        !_teaserGone)
+                        !_teaserGone &&
+                        _previewText == null)
                       _buildTeaser(context, t),
-                    if (!_hidden) _buildLauncher(context, t),
+                    if (!_hidden)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (_previewText != null && !atStart)
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.only(end: _previewGap),
+                                child: _buildPreview(launcherLeft: dockedLeft),
+                              ),
+                            ),
+                          _buildLauncher(context, t),
+                          if (_previewText != null && atStart)
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.only(start: _previewGap),
+                                child: _buildPreview(launcherLeft: dockedLeft),
+                              ),
+                            ),
+                        ],
+                      ),
                   ],
                 ),
               );
@@ -808,6 +952,34 @@ class _UiChatWidgetState extends State<UiChatWidget> {
       ),
     );
   }
+
+  static const double _previewGap = 12;
+
+  /// The preview, at least as tall as the launcher: a short one is level with it, a long one grows
+  /// away from the window's edge.
+  Widget _buildPreview({required bool launcherLeft, bool hangs = false}) => ConstrainedBox(
+        constraints: BoxConstraints(minHeight: _extent, maxWidth: 260),
+        child: Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: _ChatPreview(
+            text: _previewText!,
+            openLabel: '${widget.launcherLabel}: $_previewText',
+            closeLabel: widget.previewCloseLabel,
+            // Where the launcher is from here: it grows out of this corner, which is the tight one.
+            corner: Alignment(launcherLeft ? -1 : 1, hangs ? -1 : 1),
+            leaving: _previewLeaving,
+            hidden: _dragging,
+            onOpen: () => _setOpen(true),
+            onClose: () => _endPreview(UiChatPreviewCloseReason.dismissed),
+            onHover: (v) => _previewHovered = v,
+            onFocus: (v) => _previewFocused = v,
+            onGone: () {
+              if (mounted && _previewLeaving) setState(_dropPreview);
+            },
+          ),
+        ),
+      );
 
   Widget _buildTeaser(BuildContext context, UiTokens t) {
     return Semantics(
@@ -913,6 +1085,7 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                   height: 58,
                   child: _ring(t.primaryContrast),
                 ),
+              if (_badgeShows) _badge(context, t),
             ],
           );
         },
@@ -944,27 +1117,44 @@ class _UiChatWidgetState extends State<UiChatWidget> {
           // 2.5px wide, 3px clear of the button.
           if (working)
             Positioned(left: -5.5, top: -5.5, right: -5.5, bottom: -5.5, child: _ring(t.accent)),
-          if (widget.unread > 0 && !widget.open)
-            PositionedDirectional(
-              top: -3,
-              end: -3,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: t.accent,
-                  borderRadius: BorderRadius.circular(t.radiusPill),
-                  border: Border.all(color: t.surface, width: 2),
-                ),
-                child: Text(
-                  widget.unread > 99 ? '99+' : '${widget.unread}',
-                  style: context.uiText.label.copyWith(fontSize: 11, color: t.accentContrast),
-                ),
-              ),
-            ),
+          if (_badgeShows) _badge(context, t),
         ],
       ),
+    );
+  }
+
+  bool get _badgeShows => widget.unread > 0 && !widget.open && !_previewUp;
+
+  Widget _badge(BuildContext context, UiTokens t) {
+    final badge = Container(
+      constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: t.accent,
+        borderRadius: BorderRadius.circular(t.radiusPill),
+        border: Border.all(color: t.surface, width: 2),
+      ),
+      child: Text(
+        widget.unread > 99 ? '99+' : '${widget.unread}',
+        style: context.uiText.label.copyWith(fontSize: 11, color: t.accentContrast),
+      ),
+    );
+    return PositionedDirectional(
+      top: -3,
+      end: -3,
+      child: _previewed && context.uiAnimate
+          ? TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: t.motionBase,
+              curve: t.easeSpring,
+              child: badge,
+              builder: (context, v, child) => Opacity(
+                opacity: v.clamp(0.0, 1.0),
+                child: Transform.scale(scale: 0.4 + 0.6 * v, child: child),
+              ),
+            )
+          : badge,
     );
   }
 
@@ -1120,6 +1310,204 @@ class _UiChatWidgetState extends State<UiChatWidget> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The bubble of [UiChatWidget.preview]: it springs out of the launcher at [corner] and fades away
+/// when [leaving], then calls [onGone]. [hidden] (while the launcher is dragged) keeps it for screen
+/// readers, so it isn't announced again, and lets it spring out anew afterwards.
+class _ChatPreview extends StatefulWidget {
+  const _ChatPreview({
+    required this.text,
+    required this.openLabel,
+    required this.closeLabel,
+    required this.corner,
+    required this.leaving,
+    required this.hidden,
+    required this.onOpen,
+    required this.onClose,
+    required this.onHover,
+    required this.onFocus,
+    required this.onGone,
+  });
+
+  final String text;
+  final String openLabel;
+  final String closeLabel;
+  final Alignment corner;
+  final bool leaving;
+  final bool hidden;
+  final VoidCallback onOpen;
+  final VoidCallback onClose;
+  final ValueChanged<bool> onHover;
+  final ValueChanged<bool> onFocus;
+  final VoidCallback onGone;
+
+  @override
+  State<_ChatPreview> createState() => _ChatPreviewState();
+}
+
+class _ChatPreviewState extends State<_ChatPreview> with TickerProviderStateMixin {
+  late final AnimationController _in = AnimationController(vsync: this);
+  late final AnimationController _out = AnimationController(vsync: this)
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed) widget.onGone();
+    });
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _in.duration = context.ui.motionSlow;
+    _out.duration = context.ui.motionBase;
+    if (_started) return;
+    _started = true;
+    _enter();
+  }
+
+  void _enter() {
+    if (context.uiAnimate) {
+      _in.forward(from: 0);
+    } else {
+      _in.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ChatPreview old) {
+    super.didUpdateWidget(old);
+    if (old.hidden && !widget.hidden) _enter();
+    if (widget.leaving == old.leaving) return;
+    if (!widget.leaving) {
+      _out.value = 0;
+    } else if (context.uiAnimate) {
+      _out.forward(from: 0);
+    } else {
+      // Not from inside this build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onGone();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    _out.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.ui;
+    final theme = context.uiTheme;
+    final big = Radius.circular(theme.radius(t.radiusLg));
+    final tight = Radius.circular(theme.radius(t.radiusXs));
+    Radius at(double x, double y) => widget.corner == Alignment(x, y) ? tight : big;
+    final touch = uiTouchPlatform(context);
+
+    final bubble = MouseRegion(
+      onEnter: (_) => widget.onHover(true),
+      onExit: (_) => widget.onHover(false),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: widget.onFocus,
+        child: Container(
+          key: const ValueKey('ui-chat-preview'),
+          decoration: BoxDecoration(
+            color: t.surfaceRaised,
+            border: Border.all(color: t.border),
+            borderRadius: BorderRadius.only(
+              topLeft: at(-1, -1),
+              topRight: at(1, -1),
+              bottomLeft: at(-1, 1),
+              bottomRight: at(1, 1),
+            ),
+            boxShadow: t.shadow2,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                // One node, named and live, so it is read out once when it arrives.
+                child: MergeSemantics(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: UiInteractive(
+                      onTap: widget.onOpen,
+                      semanticLabel: widget.openLabel,
+                      excludeChildSemantics: true,
+                      pressScale: false,
+                      minTouchSize: const Size(0, 44),
+                      touchAlignment: AlignmentDirectional.centerStart,
+                      builder: (context, s) => Container(
+                        padding: EdgeInsetsDirectional.fromSTEB(t.space3, t.space3, t.space1, t.space3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.all(big),
+                          boxShadow: s.focused ? t.focusRing : null,
+                          color: s.focused ? t.surfaceRaised : null,
+                        ),
+                        child: Text(
+                          widget.text,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: uiTextDirection(widget.text),
+                          style: context.uiText.body.copyWith(fontSize: t.fontSizeSm, height: 1.45, color: t.text),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: touch ? EdgeInsets.zero : EdgeInsetsDirectional.fromSTEB(0, t.space2, t.space2, t.space2),
+                child: UiInteractive(
+                  onTap: widget.onClose,
+                  semanticLabel: widget.closeLabel,
+                  minTouchSize: const Size(44, 44),
+                  builder: (context, s) => Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: s.hovered ? t.elevatedHover : null,
+                      shape: BoxShape.circle,
+                      boxShadow: s.focused ? t.focusRing : null,
+                    ),
+                    child: UiIcon(HugeIcons.strokeRoundedCancel01, size: 16, color: t.icon),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final spring = t.easeSpring;
+    return IgnorePointer(
+      ignoring: widget.leaving || widget.hidden,
+      child: ExcludeSemantics(
+        excluding: widget.leaving,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_in, _out]),
+          child: bubble,
+          builder: (context, child) {
+            final v = spring.transform(_in.value);
+            return Opacity(
+              opacity: widget.hidden ? 0 : (v * (1 - _out.value)).clamp(0.0, 1.0),
+              alwaysIncludeSemantics: true,
+              child: Transform.translate(
+                offset: Offset(16 * widget.corner.x * (1 - v), 0),
+                child: Transform.scale(scale: 0.6 + 0.4 * v, alignment: widget.corner, child: child),
+              ),
+            );
+          },
         ),
       ),
     );

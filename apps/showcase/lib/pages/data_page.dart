@@ -43,6 +43,15 @@ class _DataPageState extends State<DataPage> {
   bool _chatSheet = false;
   UiChatLauncher _chatLauncher = UiChatLauncher.floating;
   UiChatLauncherSize _chatSize = UiChatLauncherSize.md;
+  UiChatPosition _chatPosition = UiChatPosition.end;
+  int _chatUnread = 1;
+  String? _chatPreview;
+
+  void _chatMessage(String text) => setState(() {
+        _chatOpen = false;
+        _chatUnread++;
+        _chatPreview = text;
+      });
   UiFeatureLayout _ftLayout = UiFeatureLayout.vertical;
   UiSize _ftSize = UiSize.md;
   int _ftTaps = 0;
@@ -86,6 +95,10 @@ class _DataPageState extends State<DataPage> {
               launcher: _chatLauncher,
               size: _chatSize,
               busy: _chatBusy,
+              position: _chatPosition,
+              unread: _chatUnread,
+              preview: _chatPreview,
+              previewId: _chatUnread,
               insets: _chatSheet ? const UiChatInsets(bottom: sheet + 16) : const UiChatInsets(),
               title: 'Demo assistant',
               launcherLabel: 'Open the demo assistant',
@@ -256,10 +269,13 @@ class _DataPageState extends State<DataPage> {
               ),
               UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatBusy = !_chatBusy), child: Text(_chatBusy ? 'Stop working' : 'Start working')),
               UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatSheet = !_chatSheet), child: Text(_chatSheet ? 'Close the sheet' : 'Open a sheet below')),
+              UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatPosition = _chatPosition == UiChatPosition.end ? UiChatPosition.start : UiChatPosition.end), child: Text(_chatPosition == UiChatPosition.end ? 'Dock at the start' : 'Dock at the end')),
+              UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => _chatMessage('Your permit is ready to collect.'), child: const Text('A new message')),
+              UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => _chatMessage('Your building permit was approved this morning. Bring the original site plan and your ID card to the counter on Hithadhoo before Thursday to collect it, or ask for it to be delivered.'), child: const Text('A long message')),
             ]),
             _chatStage(context),
           ]),
-          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  closeOnBack: true,\n  insets: UiChatInsets(bottom: sheetHeight + 16),\n  size: UiChatLauncherSize.sm,\n  busy: thinking,\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)",
+          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  closeOnBack: true,\n  insets: UiChatInsets(bottom: sheetHeight + 16),\n  size: UiChatLauncherSize.sm,\n  busy: thinking,\n  // The last message beside the closed bubble, then the badge\n  unread: unread,\n  preview: last?.text,\n  previewId: last?.id,\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)",
           api: const [
             ApiRow('open / onOpenChanged', 'bool / ValueChanged<bool>?', 'Two-way open state of the chat panel.', def: 'false'),
             ApiRow('closeOnBack', 'bool', 'While the panel is open, the system back (button or gesture) closes it instead of leaving the page. The widget must be inside a route and have onOpenChanged.', def: 'false'),
@@ -267,7 +283,12 @@ class _DataPageState extends State<DataPage> {
             ApiRow('child', 'Widget', 'The message log. A new message scrolls to the end if the newest was showing (within 48px); scrolled further up, the person stays put.'),
             ApiRow('launcher', 'UiChatLauncher', 'floating, hover, or draggable.', def: 'floating'),
             ApiRow('position', 'UiChatPosition', 'Logical corner (start or end; mirrors in RTL).', def: 'end'),
-            ApiRow('unread', 'int', 'Unread count badge on the launcher.', def: '0'),
+            ApiRow('unread', 'int', 'Unread count badge on the launcher. It waits while a message preview shows.', def: '0'),
+            ApiRow('preview', 'String?', 'A new message: its text shows in a small bubble beside the closed launcher (on the side with room), then fades into the unread badge. Shows on each new non-empty text or new previewId; one that arrives while the chat is open is not shown later. Pressing it opens the chat; its close button and Escape dismiss it. Plain text, cut after three lines. Wins over the teaser; hidden while the bubble is dragged.'),
+            ApiRow('previewId', 'Object?', 'The id of the message in preview. With it, the same words sent twice show twice (else set preview to null in between).'),
+            ApiRow('previewDuration', 'Duration', 'How long the preview stays. Hovering or focusing it stops the clock; zero keeps it until it is closed.', def: '6 s'),
+            ApiRow('previewCloseLabel', 'String', "Accessible name of the preview's close button.", def: "'Dismiss the message'"),
+            ApiRow('onPreviewClosed', 'ValueChanged<UiChatPreviewCloseReason>?', 'The message preview went away: timeout, dismissed, or opened (the chat was). Not called when the app clears preview.'),
             ApiRow('title / subtitle / notice', 'String / String? / String?', 'Header title, subtitle, and optional notice strip.'),
             ApiRow('teaser / label / hint', 'String? / String / String', 'One-time teaser above floating launcher; two-line copy in hover pill.'),
             ApiRow('insets', 'UiChatInsets', 'top, bottom and side room kept between the window\'s edges and the chat. An edge left null keeps its usual gap (24 docked, 16 draggable; the open panel stops 16 from the top). The panel shrinks to fit; the draggable head moves clear and goes back when there is room.', def: 'UiChatInsets()'),
