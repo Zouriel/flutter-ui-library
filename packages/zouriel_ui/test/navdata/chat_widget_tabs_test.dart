@@ -10,7 +10,8 @@ import '../helpers.dart';
 
 /// The chat with a Pictures tab, as an app would hold it.
 class _App extends StatefulWidget {
-  const _App({super.key, this.pictures = true, this.tab = 'chat', this.ownTab = false});
+  const _App({super.key, this.pictures = true, this.tab = 'chat', this.ownTab = false, this.launcher = UiChatLauncher.floating});
+  final UiChatLauncher launcher;
   final bool pictures;
   final String tab;
 
@@ -63,6 +64,7 @@ class _AppState extends State<_App> {
           open: open,
           onOpenChanged: (v) => setState(() => open = v),
           title: 'Helper',
+          launcher: widget.launcher,
           chatLabel: 'Talk',
           tab: widget.ownTab ? null : tab,
           onTabChanged: (v) => setState(() {
@@ -99,9 +101,9 @@ void main() {
   final key = GlobalKey<_AppState>();
   _AppState app() => key.currentState!;
 
-  Future<void> pump(WidgetTester tester, {Size size = const Size(390, 700), bool pictures = true, String tab = 'chat', bool ownTab = false}) async {
+  Future<void> pump(WidgetTester tester, {Size size = const Size(390, 700), bool pictures = true, String tab = 'chat', bool ownTab = false, UiChatLauncher launcher = UiChatLauncher.floating}) async {
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
-    await pumpUi(tester, size: size, SizedBox.fromSize(size: size, child: _App(key: key, pictures: pictures, tab: tab, ownTab: ownTab)));
+    await pumpUi(tester, size: size, SizedBox.fromSize(size: size, child: _App(key: key, pictures: pictures, tab: tab, ownTab: ownTab, launcher: launcher)));
   }
 
   Future<void> change(WidgetTester tester, void Function(_AppState a) fn) async {
@@ -292,9 +294,9 @@ void main() {
     expect(find.text('line 39').hitTestable(), findsOneWidget);
   });
 
-  for (final width in [360.0, 390.0]) {
-    testWidgets('the footer stays above the phone keyboard and the body scrolls ($width)', (tester) async {
-      await pump(tester, size: Size(width, 700), tab: 'pictures');
+  for (final (width, launcher) in [(360.0, UiChatLauncher.floating), (390.0, UiChatLauncher.floating), (390.0, UiChatLauncher.draggable)]) {
+    testWidgets('the footer stays above the phone keyboard and the body scrolls ($width, ${launcher.name})', (tester) async {
+      await pump(tester, size: Size(width, 700), tab: 'pictures', launcher: launcher);
       final dpr = tester.view.devicePixelRatio;
       tester.view.gestureSettings = GestureSettings(physicalTouchSlop: 8 * dpr);
       final field = find.byKey(const ValueKey('words'));

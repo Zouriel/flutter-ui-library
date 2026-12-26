@@ -1,5 +1,10 @@
 # Porting @zouriel/ui to Flutter
 
+## Chat widget above the phone keyboard with a draggable launcher (0.146.1)
+
+An Angular fault only: with `launcher="draggable"` the full-screen panel was fixed to the window, so the keyboard covered its footer.
+Flutter already shortens the panel; it now has the test for the draggable launcher too.
+
 ## Image picker: chosen and being made (0.146.0)
 
 `UiImagePicker` takes `selectedId` (Angular had it, Flutter lacked it) and `UiImagePickerItem.pending`: a spinner where the picture will
