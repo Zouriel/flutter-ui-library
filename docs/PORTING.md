@@ -1,5 +1,11 @@
 # Porting @zouriel/ui to Flutter
 
+## Image picker: chosen and being made (0.146.0)
+
+`UiImagePicker` takes `selectedId` (Angular had it, Flutter lacked it) and `UiImagePickerItem.pending`: a spinner where the picture will
+appear, not pickable, the others still are. The icon colour fix of 0.146.0 is Angular only: there the theme's icon colour beat the text colour
+on filled surfaces; Flutter icons already take their colour from the surface they are on.
+
 ## Tabs in the chat widget (0.145.0)
 
 - `UiChatWidget.panels` takes `UiChatPanel`s (web: projected `ui-chat-panel`s), with `tab` / `onTabChanged` (web
