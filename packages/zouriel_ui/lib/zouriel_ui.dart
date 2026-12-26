@@ -14,6 +14,7 @@ export 'src/card/card.dart';
 export 'src/card/feature_card.dart';
 export 'src/card/feature_colors.dart';
 export 'src/card/photo_card.dart';
+export 'src/card/photo_grid.dart';
 export 'src/core/fonts.dart';
 export 'src/core/icon.dart';
 export 'src/core/interactive.dart';

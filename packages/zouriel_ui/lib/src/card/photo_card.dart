@@ -240,7 +240,8 @@ class _UiPhotoCardState extends State<UiPhotoCard> {
 
     return ClipRRect(
       borderRadius: radius,
-      child: Stack(alignment: Alignment.bottomCenter, children: [
+      // Passthrough: a card made taller by its row (UiPhotoGrid) keeps its kicker at the top.
+      child: Stack(alignment: Alignment.bottomCenter, fit: StackFit.passthrough, children: [
         Positioned.fill(child: DecoratedBox(decoration: bare ? BoxDecoration(color: t.primary) : BoxDecoration(gradient: t.gradientHero.toGradient()))),
         if (_hasPhoto) Positioned.fill(child: _photo(context, s)),
         if (!_wide)
@@ -277,26 +278,30 @@ class _UiPhotoCardState extends State<UiPhotoCard> {
     final t = context.ui;
     final text = context.uiText;
     final sm = text.body.copyWith(fontSize: t.fontSizeSm, height: 1.45, color: t.textMuted);
+    final edge = roomy ? _space5 : t.space4;
     return Container(
       decoration: BoxDecoration(color: t.surface, borderRadius: radius, border: Border.all(color: t.border)),
       child: ClipRRect(
         borderRadius: BorderRadius.circular((t.radiusLg - 1).clamp(0, double.infinity)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          if (widget.image != null) AspectRatio(aspectRatio: 16 / 10, child: ClipRect(child: ColoredBox(color: t.surfaceSubtle, child: _hasPhoto ? _photo(context, s) : null))),
-          Padding(
-            padding: roomy ? EdgeInsets.fromLTRB(_space5, t.space4, _space5, _space5) : EdgeInsets.all(t.space4),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
-              if (widget.kicker != null) Text(widget.kicker!, style: sm.copyWith(fontWeight: FontWeight.w600, height: 1.2)),
-              Text(widget.title, key: const ValueKey('ui-photo-card-title'), style: text.h3.copyWith(fontSize: t.fontSizeLg, height: 1.15, fontWeight: FontWeight.w500)),
-              ?_line(sm),
-              ?widget.child,
-              if (widget.linkLabel != null)
-                Padding(
-                  padding: EdgeInsets.only(top: t.space3),
-                  child: Text(widget.linkLabel!, style: sm.copyWith(fontWeight: FontWeight.w600, color: t.primary, decoration: s.hovered ? TextDecoration.underline : null, decorationColor: t.primary)),
-                ),
-            ]),
-          ),
+        // The link lines meet at the bottom across a row of cards.
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            if (widget.image != null) AspectRatio(aspectRatio: 16 / 10, child: ClipRect(child: ColoredBox(color: t.surfaceSubtle, child: _hasPhoto ? _photo(context, s) : null))),
+            Padding(
+              padding: EdgeInsets.fromLTRB(edge, t.space4, edge, widget.linkLabel == null ? edge : t.space1),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, spacing: t.space1, children: [
+                if (widget.kicker != null) Text(widget.kicker!, style: sm.copyWith(fontWeight: FontWeight.w600, height: 1.2)),
+                Text(widget.title, key: const ValueKey('ui-photo-card-title'), style: text.h3.copyWith(fontSize: t.fontSizeLg, height: 1.15, fontWeight: FontWeight.w500)),
+                ?_line(sm),
+                ?widget.child,
+              ]),
+            ),
+          ]),
+          if (widget.linkLabel != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(edge, t.space3, edge, edge),
+              child: Text(widget.linkLabel!, style: sm.copyWith(fontWeight: FontWeight.w600, color: t.primary, decoration: s.hovered ? TextDecoration.underline : null, decorationColor: t.primary)),
+            ),
         ]),
       ),
     );

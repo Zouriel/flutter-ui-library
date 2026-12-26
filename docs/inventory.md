@@ -2136,5 +2136,11 @@ Drag an item with a typed payload onto a matching target (mouse after slop, touc
 ### UiPhotoCard (component, `ui-photo-card`)
 File: `card/src/photo-card.ts`  
 `ui-photo-card` — a card that is a photo: title, description, kicker and badge over it (or under it, `layout="stacked"`). Sizes sm, md, lg, xl, tall and wide (3:2, 21:9 from 40rem of its own width).
-- Flutter: `UiPhotoCard(title, description, kicker, image, alt, position, size, layout, linkLabel, badge, badgeTone, semanticLabel, pending, pendingLabel, onTap, link, child)`; `ui-photo-grid` not ported
+- Flutter: `UiPhotoCard(title, description, kicker, image, alt, position, size, layout, linkLabel, badge, badgeTone, semanticLabel, pending, pendingLabel, onTap, link, child)`
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+### UiPhotoGrid (component, `ui-photo-grid`)
+File: `card/src/photo-card.ts`  
+`ui-photo-grid` — lays photo cards out as a named list: a snapping swipe row on phones (`itemWidth`, 72% by default) and columns from 48rem (`row`, `columns`), `bento` or `mosaic`.
+- Flutter: `UiPhotoGrid(children, variant, columns, label, itemWidth, gutter)`, `UiPhotoGridItemWidth.percent/.px`, `UiPhotoGridVariant`
 - [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase

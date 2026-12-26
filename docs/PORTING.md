@@ -1961,7 +1961,15 @@ layouts. Where Flutter differs:
 - `image` is the web's `src`, `position` (a `UiRepositionPosition`) its `focal`/`position`, `child` its projected content.
 - `onTap` is the web's `href` and `(activate)`; null makes it a plain picture, and `link: true` announces a link.
 - The pressed state is `UiInteractive`'s usual shrink at every size; the web shrinks only `wide`.
-- `ui-photo-grid` is still owed here.
+
+**Photo grid (0.143).** `UiPhotoGrid` is the web's `ui-photo-grid`, all four variants, the same widths and gaps. Where
+Flutter differs:
+
+- `itemWidth` is a `UiPhotoGridItemWidth` (`.percent(44)`, `.px(160)`), the web's `"44%"` or `"160px"`.
+- `gutter` (default 20) is the web's `--ui-page-gutter`: pass the page's side padding. The row is drawn into it, but a
+  touch that starts in the padding itself doesn't reach the row, since Flutter only hit-tests inside a widget's box.
+- Every child is wrapped as a list item; the web asks for `role="listitem"` on children other than its own cards.
+- A card made taller by its row keeps its kicker at the top, and stacked link lines meet at the bottom, as on the web.
 
 `UiListItem.hintWrap` (already on the web) was missing and is now ported. `UiAvatarTag.showPrefix` is new on both sides.
 

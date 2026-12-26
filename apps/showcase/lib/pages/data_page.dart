@@ -541,6 +541,21 @@ class _DataPageState extends State<DataPage> {
           callbacks: const [ApiRow('onTap', 'VoidCallback?', 'What the card does. Null: only a picture.')],
         ),
         DocSection(
+          name: 'Photo grid',
+          widget: 'UiPhotoGrid',
+          summary: 'Lays photo cards out as a named list. row and columns are a swipe row on phones, snapping card by card, and equal columns from 768: itemWidth is how wide each card is in the swipe row (72% unless you say, never wider than the page), gutter the side padding of the page, which the row is drawn into. A card reached with the keyboard comes fully into view. bento and mosaic are the web grid\'s two other shapes.',
+          demo: const PhotoGridDemo(),
+          code: "UiPhotoGrid(\n  variant: UiPhotoGridVariant.columns,\n  columns: 3,\n  itemWidth: const UiPhotoGridItemWidth.percent(44),\n  label: 'Beach weddings',\n  children: [\n    for (final d in designs)\n      UiPhotoCard(size: UiPhotoCardSize.tall, title: d.name, image: d.cover, onTap: () => open(d)),\n  ],\n)",
+          api: const [
+            ApiRow('children', 'List<Widget>', 'The cards; each is an item of the list.'),
+            ApiRow('variant', 'UiPhotoGridVariant', 'row (3 columns from 768), columns, bento (a card\'s size sets its span) or mosaic (a tall feature, two tiles and a wide fourth).', def: 'row'),
+            ApiRow('columns', 'int', 'columns: 2, 3 or 4 from 768.', def: '4'),
+            ApiRow('itemWidth', 'UiPhotoGridItemWidth', 'A card\'s width in the swipe row: .percent(44) or .px(160). A value that makes no sense is the default. (Web: itemWidth="44%" or "160px".)', def: '.percent(72)'),
+            ApiRow('gutter', 'double', 'The page\'s side padding (the web\'s --ui-page-gutter).', def: '20'),
+            ApiRow('label', 'String?', 'The list\'s name for a screen reader.'),
+          ],
+        ),
+        DocSection(
           name: 'Feature card: compact tinted',
           widget: 'UiFeatureCard',
           summary: 'The start-screen tile: two cards side by side under a text field, together exactly its width and equal in height (IntrinsicHeight + a stretched Row). size sm, surface tinted (a soft wash in the tone instead of a bordered card), controlRadius (the field\'s corners), trailingArrow (the whole card is one button named by its title and description, with an arrow that points the reading way) and descriptionLines: 2. They lift and cast a shadow on hover, scale a little on press, show the focus ring, and keep still when animations are off. On hover, focus or press the badge icon lifts a little and the arrow nudges towards the end. The second set gives the cards an app\'s own colours (colors: Dhirumi\'s nursing mint and prescription blue with a #4B8791 accent; switch to a dark theme to see the derived pair), a staggered entrance (enter, enterDelay), and badges in another tone than the card (badgeTone).',
@@ -642,6 +657,47 @@ class _DataPageState extends State<DataPage> {
       ],
     );
   }
+}
+
+/// Portrait cards in the grid's swipe row at a chosen width, and one card alone.
+class PhotoGridDemo extends StatefulWidget {
+  const PhotoGridDemo({super.key});
+
+  @override
+  State<PhotoGridDemo> createState() => _PhotoGridDemoState();
+}
+
+class _PhotoGridDemoState extends State<PhotoGridDemo> {
+  static const _art = [
+    ('Sea glass', DemoArt(Color(0xFFBFE3E0), Color(0xFF1F5B66), width: 390, height: 844)),
+    ('Lagoon at dusk', DemoArt(Color(0xFFF6C08A), Color(0xFF7C3B4C), width: 390, height: 844, sun: 0.6)),
+    ('White sand', DemoArt(Color(0xFFF7EFE2), Color(0xFFB08A5B), width: 390, height: 844, sun: 0.5)),
+  ];
+  double _width = 44;
+
+  Widget _row(String label, int cards) => UiPhotoGrid(
+        variant: UiPhotoGridVariant.columns,
+        columns: 3,
+        itemWidth: UiPhotoGridItemWidth.percent(_width),
+        label: label,
+        gutter: context.ui.space4,
+        children: [
+          for (final (name, art) in _art.take(cards)) UiPhotoCard(size: UiPhotoCardSize.tall, title: name, image: art, onTap: () {}),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: context.ui.space4, children: [
+        UiSegmented<double>(
+          label: 'Card width on phones',
+          size: UiSize.sm,
+          value: _width,
+          onChanged: (v) => setState(() => _width = v),
+          options: const [UiSegmentedOption(value: 44, label: '44%'), UiSegmentedOption(value: 72, label: '72%')],
+        ),
+        _row('Beach weddings', 3),
+        _row('Garden weddings', 1),
+      ]);
 }
 
 /// The wide photo card over a scene, a white photo and a dark one, without a picture, and loading.
