@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -29,6 +31,8 @@ class UiTab {
     this.anchor,
     this.badge,
     this.badgeLabel,
+    this.busy = false,
+    this.busyLabel = 'Working',
   });
 
   final String label;
@@ -45,6 +49,12 @@ class UiTab {
   /// '0' (0.79). Screen readers hear it after the label, or [badgeLabel] instead when given ("3 new").
   final String? badge;
   final String? badgeLabel;
+
+  /// Something is working behind this tab: a small quiet ring turns after the label (0.145.0).
+  final bool busy;
+
+  /// What a screen reader hears after the label while [busy].
+  final String busyLabel;
 
   /// The badge as shown, or null when there is none.
   String? get badgeText => badge == null || badge!.isEmpty || badge == '0' ? null : badge;
@@ -352,11 +362,18 @@ class _TabButton extends StatelessWidget {
                         fontSize: 12, height: 1, fontWeight: FontWeight.w600, color: t.primaryContrast, fontFeatures: const [FontFeature.tabularFigures()])),
               ),
             ),
+          if (tab.busy)
+            Semantics(
+              label: tab.busyLabel,
+              child: SizedBox.square(key: const ValueKey('ui-tab-busy'), dimension: 12, child: _BusyRing(color: fg)),
+            ),
         ]);
         // The role sits inside the builder so UiInteractive's merged node carries it.
         return Semantics(
           role: SemanticsRole.tab,
-          label: iconOnly ? (tab.badgeText == null ? tab.label : '${tab.label}, ${tab.badgeLabel ?? tab.badgeText}') : null,
+          label: iconOnly
+              ? [tab.label, if (tab.badgeText != null) tab.badgeLabel ?? tab.badgeText!, if (tab.busy) tab.busyLabel].join(', ')
+              : null,
           child: Opacity(
             opacity: s.disabled ? 0.5 : 1,
             child: AnimatedContainer(
@@ -388,6 +405,63 @@ class _TabButton extends StatelessWidget {
       },
     );
   }
+}
+
+/// The ring of a busy tab, in the tab's own colour: one turn every 1.1s, or a full, still ring with
+/// motion off.
+class _BusyRing extends StatefulWidget {
+  const _BusyRing({required this.color});
+  final Color color;
+
+  @override
+  State<_BusyRing> createState() => _BusyRingState();
+}
+
+class _BusyRingState extends State<_BusyRing> with SingleTickerProviderStateMixin {
+  late final AnimationController _turn = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.uiAnimate) {
+      if (!_turn.isAnimating) _turn.repeat();
+    } else {
+      _turn.stop();
+      _turn.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+        turns: _turn,
+        child: CustomPaint(painter: _BusyRingPainter(widget.color, still: !context.uiAnimate)),
+      );
+}
+
+class _BusyRingPainter extends CustomPainter {
+  const _BusyRingPainter(this.color, {required this.still});
+  final Color color;
+  final bool still;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = 1.5;
+    final rect = (Offset.zero & size).deflate(width / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width;
+    canvas.drawOval(rect, paint..color = still ? color : color.withValues(alpha: color.a * 0.3));
+    if (!still) canvas.drawArc(rect, -math.pi * 3 / 4, math.pi / 2, false, paint..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_BusyRingPainter old) => color != old.color || still != old.still;
 }
 
 class _GlowPainter extends CustomPainter {

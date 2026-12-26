@@ -1,5 +1,18 @@
 # Porting @zouriel/ui to Flutter
 
+## Tabs in the chat widget (0.145.0)
+
+- `UiChatWidget.panels` takes `UiChatPanel`s (web: projected `ui-chat-panel`s), with `tab` / `onTabChanged` (web
+  `[(tab)]`) and `chatLabel`. `child` and `footer` are the web's default and `[panel-footer]` slots. `tab` null: the
+  widget keeps the open tab itself; the web's model does that by nature.
+- Hidden tabs stay laid out in both, so the chat goes on following its newest message behind another tab. A panel is
+  built (web: displayed) when it is first opened.
+- The app switching tabs moves the focus to where it last was in the new tab. Never there, it goes to the chat panel
+  itself (web: to the tab's scrolling body). A tap on the strip closes the phone's keyboard.
+- Full screen on a phone, the chat ends above the keyboard. The web follows the visual viewport; Flutter reads
+  `viewInsets`, less what the page has already made room for.
+- `UiTab.busy` / `busyLabel` are the web's. The web's `ui-tab [controls]` is an `aria-controls` id with no meaning here.
+
 ## In-place photo repositioning
 
 - `UiReposition` mirrors Angular `ui-reposition`: an `ImageProvider`, `UiRepositionPosition` focal point, active flag, circle option, and save/cancel callbacks. It inserts an `OverlayEntry` only for painting above the page; it never pushes a route. The overlay cuts the frame out of the theme overlay colour, paints the cover-scale photo faintly outside and fully inside, and keeps controls above or below the frame inside the viewport.

@@ -41,6 +41,7 @@ class _DataPageState extends State<DataPage> {
   bool _showTyping = false;
   bool _chatOpen = false;
   bool _chatBusy = false;
+  bool _chatPictures = false;
   bool _chatSheet = false;
   UiChatLauncher _chatLauncher = UiChatLauncher.floating;
   UiChatLauncherSize _chatSize = UiChatLauncherSize.md;
@@ -80,7 +81,7 @@ class _DataPageState extends State<DataPage> {
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
         builder: (context, box) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(size: box.biggest, padding: EdgeInsets.zero),
+          data: MediaQuery.of(context).copyWith(size: box.biggest, padding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
           child: Stack(children: [
             if (_chatSheet)
               Positioned(
@@ -105,6 +106,21 @@ class _DataPageState extends State<DataPage> {
               launcherLabel: 'Open the demo assistant',
               closeLabel: 'Close the demo assistant',
               footer: UiChatComposer(onSend: (_) {}),
+              panels: [
+                if (_chatPictures)
+                  UiChatPanel(
+                    value: 'pictures',
+                    label: 'Pictures',
+                    badge: '2',
+                    badgeLabel: '2 new',
+                    busy: _chatBusy,
+                    footer: const UiInput(placeholder: 'Describe a picture', semanticLabel: 'Describe a picture'),
+                    child: UiList(children: [
+                      for (final photo in const ['Harbour at dawn', 'Link road', 'Reef edge', 'Town square', 'Fish market', 'Old mosque', 'Palm garden', 'Night ferry'])
+                        UiListItem(title: photo),
+                    ]),
+                  ),
+              ],
               child: const UiChatBubble(child: Text('How can I help?')),
             ),
           ]),
@@ -269,6 +285,7 @@ class _DataPageState extends State<DataPage> {
                 ],
               ),
               UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatBusy = !_chatBusy), child: Text(_chatBusy ? 'Stop working' : 'Start working')),
+              UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatPictures = !_chatPictures), child: Text(_chatPictures ? 'Take the tab out' : 'Add a Pictures tab')),
               UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatSheet = !_chatSheet), child: Text(_chatSheet ? 'Close the sheet' : 'Open a sheet below')),
               UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _chatPosition = _chatPosition == UiChatPosition.end ? UiChatPosition.start : UiChatPosition.end), child: Text(_chatPosition == UiChatPosition.end ? 'Dock at the start' : 'Dock at the end')),
               UiButton(size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => _chatMessage('Your permit is ready to collect.'), child: const Text('A new message')),
@@ -276,9 +293,12 @@ class _DataPageState extends State<DataPage> {
             ]),
             _chatStage(context),
           ]),
-          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  closeOnBack: true,\n  insets: UiChatInsets(bottom: sheetHeight + 16),\n  size: UiChatLauncherSize.sm,\n  busy: thinking,\n  // The last message beside the closed bubble, then the badge\n  unread: unread,\n  preview: last?.text,\n  previewId: last?.id,\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)",
+          code: "UiChatWidget(\n  open: open,\n  onOpenChanged: (v) => setState(() => open = v),\n  title: 'Addu Assistant',\n  notice: 'Answers come from an AI and cite their source.',\n  closeOnBack: true,\n  insets: UiChatInsets(bottom: sheetHeight + 16),\n  size: UiChatLauncherSize.sm,\n  busy: thinking,\n  // The last message beside the closed bubble, then the badge\n  unread: unread,\n  preview: last?.text,\n  previewId: last?.id,\n  quickActions: UiChatActions(actions: actions, onPick: onPick),\n  footer: UiChatComposer(attach: true, onSend: onSend),\n  child: Column(children: messages),\n)\n\n// More tabs beside the chat (0.145.0)\nUiChatWidget(\n  tab: tab,\n  onTabChanged: (v) => setState(() => tab = v),\n  panels: [\n    UiChatPanel(\n      value: 'pictures',\n      label: 'Pictures',\n      badge: '2',\n      busy: drawing,\n      footer: search,\n      child: pictures,\n    ),\n  ],\n  child: Column(children: messages),\n)",
           api: const [
             ApiRow('open / onOpenChanged', 'bool / ValueChanged<bool>?', 'Two-way open state of the chat panel.', def: 'false'),
+            ApiRow('panels', 'List<UiChatPanel>', 'More tabs beside the chat (0.145.0): value, label, badge, badgeLabel, busy, child and footer. A strip shows under the header once there is one. The child scrolls by itself and opens at its top; the footer stays below it, above the phone keyboard. busy turns a small ring beside the label. Tabs keep their scroll place, their state and what was typed.', def: '[]'),
+            ApiRow('tab / onTabChanged', 'String? / ValueChanged<String>?', "The open tab: 'chat' or a panel's value. Null: the widget keeps it itself. Back to 'chat' when that panel is taken out. A pressed preview opens 'chat', the launcher the last tab.", def: 'null'),
+            ApiRow('chatLabel', 'String', "The words on the chat's own tab.", def: 'Chat'),
             ApiRow('closeOnBack', 'bool', 'While the panel is open, the system back (button or gesture) closes it instead of leaving the page. The widget must be inside a route and have onOpenChanged.', def: 'false'),
             ApiRow('avatar', 'Widget?', 'Drawn in the header\'s 44px circle. Tapping the circle closes the panel, like the arrow; screen readers and keyboards use the arrow.'),
             ApiRow('child', 'Widget', 'The message log. A new message scrolls to the end if the newest was showing (within 48px); scrolled further up, the person stays put.'),

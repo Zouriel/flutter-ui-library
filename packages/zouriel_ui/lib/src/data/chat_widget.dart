@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -10,6 +11,7 @@ import '../core/interactive.dart';
 import '../core/link_scope.dart';
 import '../forms/text/text_core.dart';
 import '../forms/text/text_dir.dart';
+import '../tabs/tabs.dart';
 import '../theme/theme.dart';
 
 /// How [UiChatWidget] renders its launcher: expanding pill, corner button, or draggable head.
@@ -468,6 +470,43 @@ class _UiChatComposerState extends State<UiChatComposer> {
   }
 }
 
+/// The name of the chat's own tab in [UiChatWidget.tab].
+const String _chatTab = 'chat';
+
+/// `ui-chat-panel`: another tab in a [UiChatWidget], beside the chat (0.145.0). [child] scrolls by
+/// itself and [footer] stays below it, above the phone's keyboard. A plain panel: it opens at its
+/// top, never jumps to its end, and nothing in it is announced as a message. It is built when it is
+/// first opened and keeps its state from then on.
+@immutable
+class UiChatPanel {
+  const UiChatPanel({
+    required this.value,
+    required this.label,
+    required this.child,
+    this.footer,
+    this.badge,
+    this.badgeLabel,
+    this.busy = false,
+  }) : assert(value != _chatTab, "'chat' is the chat's own tab");
+
+  /// Its name in [UiChatWidget.tab]. Not 'chat', which is the chat's own.
+  final String value;
+
+  /// The words on its tab.
+  final String label;
+  final Widget child;
+  final Widget? footer;
+
+  /// A small count after the label; nothing shows for null, '' or '0'.
+  final String? badge;
+
+  /// What a screen reader hears for the badge ("2 new"); the count itself when null.
+  final String? badgeLabel;
+
+  /// Something is working in this tab: a small ring turns beside its label.
+  final bool busy;
+}
+
 /// `ui-chat-widget`: corner launcher (floating, hover pill, or draggable head) that opens a chat
 /// panel with header, optional notice line, auto-scrolling message log, quick-actions slot, and
 /// composer footer slot.
@@ -482,6 +521,10 @@ class _UiChatComposerState extends State<UiChatComposer> {
 /// Message preview: set [preview] to a new message's text and it shows in a small bubble beside the
 /// closed launcher for [previewDuration], then fades into the [unread] badge. Give each message its own
 /// [previewId] (or set [preview] back to null in between) so the same words sent twice show twice.
+///
+/// Tabs (0.145): with [panels] a strip shows under the header, the chat first ([chatLabel]), then each
+/// panel. [tab] is the open one, 'chat' or a panel's value; the others keep their scroll place and what
+/// was typed. Without a panel there is no strip. A pressed preview opens the chat, the launcher the last tab.
 class UiChatWidget extends StatefulWidget {
   const UiChatWidget({
     super.key,
@@ -516,6 +559,10 @@ class UiChatWidget extends StatefulWidget {
     this.previewDuration = const Duration(seconds: 6),
     this.previewCloseLabel = 'Dismiss the message',
     this.onPreviewClosed,
+    this.panels = const [],
+    this.tab,
+    this.onTabChanged,
+    this.chatLabel = 'Chat',
   });
 
   final Widget child;
@@ -572,6 +619,16 @@ class UiChatWidget extends StatefulWidget {
   /// The preview went away by itself, was closed, or the chat was opened; not when the app took it away.
   final ValueChanged<UiChatPreviewCloseReason>? onPreviewClosed;
 
+  /// More tabs beside the chat. When the open one is taken out, the chat shows again.
+  final List<UiChatPanel> panels;
+
+  /// The open tab: 'chat', or the value of a panel. Null: the widget keeps it itself.
+  final String? tab;
+  final ValueChanged<String>? onTabChanged;
+
+  /// The words on the chat's own tab, shown once there are [panels].
+  final String chatLabel;
+
   @override
   State<UiChatWidget> createState() => _UiChatWidgetState();
 }
@@ -605,6 +662,64 @@ class _UiChatWidgetState extends State<UiChatWidget> {
   static const Duration _previewStep = Duration(milliseconds: 100);
 
   bool get _previewUp => _previewText != null && !_previewLeaving;
+
+  String _ownTab = _chatTab;
+
+  /// Panels opened at least once: the others aren't built yet.
+  final Set<String> _opened = {};
+
+  /// Around each tab's body, and what had the focus in it when the app, not the person, opened another.
+  final Map<String, FocusNode> _tabFocus = {};
+  final Map<String, FocusNode> _focusIn = {};
+  bool _picked = false;
+
+  FocusNode _tabNode(String tab) =>
+      _tabFocus.putIfAbsent(tab, () => FocusNode(debugLabel: 'chat tab $tab', canRequestFocus: false, skipTraversal: true));
+
+  /// The tab that shows: the one asked for, or the chat while there is no such panel.
+  String _shownIn(UiChatWidget w) {
+    final tab = w.tab ?? _ownTab;
+    return w.panels.any((p) => p.value == tab) ? tab : _chatTab;
+  }
+
+  /// The tab drawn now, kept to see it change.
+  late String _shown = _shownIn(widget);
+
+  void _syncTab() {
+    final now = _shownIn(widget);
+    if (now == _shown) return;
+    if (widget.open) _moveFocus(_shown, now);
+    _shown = now;
+  }
+
+  void _setTab(String tab) {
+    if (tab == (widget.tab ?? _ownTab)) return;
+    setState(() {
+      _ownTab = tab;
+      _syncTab();
+    });
+    widget.onTabChanged?.call(tab);
+  }
+
+  void _pickTab(int index) {
+    // The focus stays out of the new tab: on a phone it would bring the keyboard up.
+    _picked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _picked = false);
+    _setTab(index == 0 ? _chatTab : widget.panels[index - 1].value);
+  }
+
+  /// The person was in [from]: a hidden field can't keep the focus, so it goes to where it last was in
+  /// [to], or to the panel itself.
+  void _moveFocus(String from, String to) {
+    final focused = FocusManager.instance.primaryFocus;
+    if (focused == null || !focused.ancestors.contains(_tabFocus[from])) return;
+    if (!_picked) _focusIn[from] = focused;
+    final kept = _picked ? null : _focusIn[to];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.open) return;
+      (kept != null && kept.context != null && kept.ancestors.contains(_tabFocus[to]) ? kept : _panelFocus).requestFocus();
+    });
+  }
 
   // The next four change state without setState: they also run from didUpdateWidget.
   void _takePreview() {
@@ -669,6 +784,15 @@ class _UiChatWidgetState extends State<UiChatWidget> {
   @override
   void didUpdateWidget(UiChatWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final asked = widget.tab ?? _ownTab;
+    if (oldWidget.panels.any((p) => p.value == asked) && !widget.panels.any((p) => p.value == asked)) {
+      _opened.remove(asked);
+      _ownTab = _chatTab;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && (widget.tab == null || widget.tab == asked)) widget.onTabChanged?.call(_chatTab);
+      });
+    }
+    _syncTab();
     if (widget.preview != oldWidget.preview || widget.previewId != oldWidget.previewId) _takePreview();
     if (widget.open != oldWidget.open) {
       if (widget.open) {
@@ -695,6 +819,9 @@ class _UiChatWidgetState extends State<UiChatWidget> {
     _scroll.dispose();
     _panelFocus.dispose();
     _launcherFocus.dispose();
+    for (final node in _tabFocus.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
@@ -970,7 +1097,11 @@ class _UiChatWidgetState extends State<UiChatWidget> {
             corner: Alignment(launcherLeft ? -1 : 1, hangs ? -1 : 1),
             leaving: _previewLeaving,
             hidden: _dragging,
-            onOpen: () => _setOpen(true),
+            onOpen: () {
+              // The message is in the chat, whichever tab was open last.
+              _setTab(_chatTab);
+              _setOpen(true);
+            },
             onClose: () => _endPreview(UiChatPreviewCloseReason.dismissed),
             onHover: (v) => _previewHovered = v,
             onFocus: (v) => _previewFocused = v,
@@ -1163,6 +1294,78 @@ class _UiChatWidgetState extends State<UiChatWidget> {
         child: _LauncherRing(color: color),
       );
 
+  /// One tab, still laid out behind the open one: what was typed, its scroll place and its state stay.
+  Widget _tabBody(String tab, String? label, Widget child) {
+    final shown = tab == _shown;
+    return Focus(
+      key: ValueKey('ui-chat-tab-$tab'),
+      focusNode: _tabNode(tab),
+      includeSemantics: false,
+      child: ExcludeFocus(
+        excluding: !shown,
+        child: Visibility(
+          visible: shown,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: Semantics(
+            container: label != null,
+            explicitChildNodes: label != null,
+            role: label == null ? null : SemanticsRole.tabPanel,
+            label: label,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chatBody(UiTokens t, double safeBottom) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _scroll,
+              padding: EdgeInsets.all(t.space4),
+              child: widget.child,
+            ),
+          ),
+          if (widget.quickActions != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(t.space4, 0, t.space4, t.space3),
+              child: widget.quickActions!,
+            ),
+          if (widget.footer != null)
+            Padding(
+              padding: EdgeInsets.only(bottom: safeBottom),
+              child: widget.footer!,
+            ),
+        ],
+      );
+
+  Widget _panelBody(UiTokens t, UiChatPanel p, double safeBottom) {
+    if (p.value == _shown) _opened.add(p.value);
+    if (!_opened.contains(p.value)) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            primary: false,
+            padding: EdgeInsets.all(t.space4) + EdgeInsets.only(bottom: p.footer == null ? safeBottom : 0),
+            child: p.child,
+          ),
+        ),
+        if (p.footer != null)
+          Container(
+            padding: EdgeInsets.fromLTRB(t.space4, t.space3, t.space4, t.space3 + safeBottom),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: t.borderSubtle))),
+            child: p.footer,
+          ),
+      ],
+    );
+  }
+
   Widget _buildPanel(
     BuildContext context,
     UiTokens t, {
@@ -1191,7 +1394,14 @@ class _UiChatWidgetState extends State<UiChatWidget> {
           // Squeezed below its header and footer (large insets), the panel clips instead of overflowing.
           child: LayoutBuilder(
             builder: (context, box) {
-              final laidOut = fullScreen ? box.maxHeight : math.max(box.maxHeight, 238.0);
+              final strip = widget.panels.isNotEmpty;
+              // What the phone's keyboard still covers, where the page around hasn't made room for it.
+              final window = MediaQuery.of(context);
+              final keyboard = fullScreen
+                  ? math.max(0.0, math.min(window.viewInsets.bottom, box.maxHeight - (screen.height - window.viewInsets.bottom)))
+                  : 0.0;
+              final safeBottom = fullScreen && window.viewInsets.bottom == 0 ? safePadding.bottom : 0.0;
+              final laidOut = fullScreen ? box.maxHeight - keyboard : math.max(box.maxHeight, strip ? 284.0 : 238.0);
               return OverflowBox(
                 alignment: Alignment.topCenter,
                 minHeight: laidOut,
@@ -1288,23 +1498,28 @@ class _UiChatWidgetState extends State<UiChatWidget> {
                           ],
                         ),
                       ),
+                    if (strip)
+                      UiTabs(
+                        key: const ValueKey('ui-chat-strip'),
+                        align: UiTabsAlignment.fill,
+                        label: widget.title,
+                        selectedIndex: widget.panels.indexWhere((p) => p.value == _shown) + 1,
+                        onChanged: _pickTab,
+                        tabs: [
+                          UiTab(label: widget.chatLabel),
+                          for (final p in widget.panels) UiTab(label: p.label, badge: p.badge, badgeLabel: p.badgeLabel, busy: p.busy),
+                        ],
+                      ),
                     Expanded(
-                      child: SingleChildScrollView(
-                        controller: _scroll,
-                        padding: EdgeInsets.all(t.space4),
-                        child: widget.child,
+                      key: const ValueKey('ui-chat-body'),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _tabBody(_chatTab, strip ? widget.chatLabel : null, _chatBody(t, safeBottom)),
+                          for (final p in widget.panels) _tabBody(p.value, p.label, _panelBody(t, p, safeBottom)),
+                        ],
                       ),
                     ),
-                    if (widget.quickActions != null)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(t.space4, 0, t.space4, t.space3),
-                        child: widget.quickActions!,
-                      ),
-                    if (widget.footer != null)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: fullScreen ? safePadding.bottom : 0),
-                        child: widget.footer!,
-                      ),
                   ],
                 ),
               );

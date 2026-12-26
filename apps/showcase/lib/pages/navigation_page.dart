@@ -162,6 +162,7 @@ class _NavigationPageState extends State<NavigationPage> {
             ApiRow('appearance', 'UiTabsAppearance', 'line (underline + rule) or glow (one moving accent glow under the selected tab).', def: 'line'),
             ApiRow('tab.anchor', 'String?', "A UiTourAnchor id for this tab's button, so a tour step can point at it.", def: 'null'),
             ApiRow('tab.badge', 'String?', 'A small count after the label; nothing for null, empty or 0 (0.79).', def: 'null'),
+            ApiRow('tab.busy / tab.busyLabel', 'bool / String', 'A small quiet ring turns after the label while something works behind the tab, and screen readers hear busyLabel (0.145.0).', def: 'false / Working'),
             ApiRow('tab.badgeLabel', 'String?', 'What screen readers hear for the badge ("3 new").', def: 'null'),
             ApiRow('selectedIndex', 'int', 'The open tab.', def: '0'),
             ApiRow('onChanged', 'ValueChanged<int>?', 'A new tab was chosen.'),
