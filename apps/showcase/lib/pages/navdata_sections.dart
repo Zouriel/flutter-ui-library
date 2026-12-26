@@ -576,7 +576,7 @@ class _LinkKbdSectionState extends State<_LinkKbdSection> {
           ]),
         ),
         UiText('Route: $_route', variant: UiTextVariant.caption),
-        Row(spacing: t.space1, children: const [UiKbd('Ctrl'), UiKbd('Shift'), UiKbd('P'), SizedBox(width: 8), UiText('opens the command palette', variant: UiTextVariant.caption)]),
+        Wrap(spacing: t.space1, runSpacing: t.space1, crossAxisAlignment: WrapCrossAlignment.center, children: const [UiKbd('Ctrl'), UiKbd('Shift'), UiKbd('P'), SizedBox(width: 8), UiText('opens the command palette', variant: UiTextVariant.caption)]),
         UiText(_opened == null ? 'Tap a link.' : 'Would open: $_opened', variant: UiTextVariant.caption),
       ]),
       code: "UiLink('Docs', href: url, onTap: () => launchUrl(Uri.parse(url)))\nUiLink('GitHub', external: true, onTap: openGitHub)\n\n// Once, above the pages: links with an href and no onTap go through it.\nUiLinkScope(\n  navigate: (href) => router.go(href),\n  isCurrent: (href) => router.location == href,\n  child: app,\n)\nUiLink('Media', href: '/media')\nUiKbd('Ctrl')",

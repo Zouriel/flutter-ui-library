@@ -36,4 +36,29 @@ void main() {
     expect(find.text('3'), findsNothing);
     expect(find.text('Enquiries'), findsOneWidget);
   });
+
+  testWidgets('busy turns a ring and is spoken; still with motion off (0.145.0)', (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final still in [false, true]) {
+      await tester.pumpWidget(UiApp(
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: still),
+            child: const UiTabs(tabs: [
+              UiTab(label: 'Chat'),
+              UiTab(label: 'Pictures', busy: true),
+              UiTab(label: 'Notes', icon: HugeIcons.strokeRoundedInbox, iconOnly: true, badge: '2', busy: true, busyLabel: 'Drawing'),
+            ]),
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey('ui-tab-busy')), findsNWidgets(2));
+      expect(find.bySemanticsLabel(RegExp(r'^Pictures\s+Working$')), findsOneWidget);
+      expect(find.bySemanticsLabel('Notes, 2, Drawing'), findsOneWidget);
+      expect(tester.hasRunningAnimations, !still);
+      await tester.pumpWidget(const SizedBox());
+    }
+    handle.dispose();
+  });
 }

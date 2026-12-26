@@ -331,7 +331,7 @@ class _DataPageState extends State<DataPage> {
               UiAvatar(image: NetworkImage('https://invalid.example/missing.png'), name: 'Broken Image'),
             ]),
             const UiAvatar(name: 'Aminath Hassan', dimension: 96),
-            Row(spacing: t.space2, children: const [
+            Wrap(spacing: t.space2, runSpacing: t.space2, crossAxisAlignment: WrapCrossAlignment.center, children: const [
               UiAvatar(image: AssetImage('assets/demo/sunset.jpg'), name: 'Whole photo', dimension: 64),
               UiAvatar(image: AssetImage('assets/demo/sunset.jpg'), name: 'Cropped to a box', dimension: 64, crop: UiAvatarCrop(x: 0.55, y: 0.2, w: 0.2, h: 0.3)),
               UiAvatar(image: AssetImage('assets/demo/sunset.jpg'), name: 'Cropped, no padding', dimension: 64, cropPadding: 0, crop: UiAvatarCrop(x: 0.55, y: 0.2, w: 0.2, h: 0.3)),
