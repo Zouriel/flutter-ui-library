@@ -1964,3 +1964,16 @@ layouts. Where Flutter differs:
 - `ui-photo-grid` is still owed here.
 
 `UiListItem.hintWrap` (already on the web) was missing and is now ported. `UiAvatarTag.showPrefix` is new on both sides.
+
+**Bottom nav: actions and floating (0.142).** `UiBottomNavItem.actions` (`UiBottomNavAction`), `onAction` (the web's
+`(action)`, a `UiBottomNavActionEvent` with `item` and `action`) and `floating`. `uiBlobRise` is the web's, checked with the
+same numbers. Where Flutter differs:
+
+- The open bar and blob are drawn in the nearest `Overlay`, over the page: a widget can't be tapped outside its parent's box,
+  and anything around the bar may clip. The bar on the page stays and takes the presses, drawn with opacity 0.
+- Back is an empty route on the root navigator while the blob is open, not a `PopScope`, which would also call every other
+  `PopScope` on the page (an app shell that goes to its first tab on Back). It needs a `Navigator` above, as `UiApp` has.
+- `floating` lays out as wide as it is given, margins included; put it at the bottom of a `Stack`. `UiBottomNav.floatingSpace`
+  is the web's `UI_BOTTOM_NAV_FLOATING_SPACE`.
+- The floating glass uses the CSS values as deviations (blur 10, shadow 14), so it matches the website; `glass` keeps this
+  library's usual half of `--ui-glass-blur`.

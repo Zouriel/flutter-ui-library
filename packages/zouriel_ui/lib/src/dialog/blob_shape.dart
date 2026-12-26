@@ -163,6 +163,188 @@ Path uiBlobPath(UiBlobGeometry g) {
   return path;
 }
 
+/// The blob grown upwards out of a bar, the web `UiBlobRiseGeometry`: the bar, a neck that rises from
+/// one button, and a card on top of it, as one outline. Same join, corners and spring as the toast;
+/// [progress] 0 is the bar alone.
+///
+/// Coordinates start at the bar's top left corner, so the card is at negative y, and at negative x
+/// too when it is wider than the bar on that side.
+@immutable
+class UiBlobRiseGeometry {
+  const UiBlobRiseGeometry({
+    required this.barWidth,
+    required this.barHeight,
+    required this.barRadius,
+    required this.neckLeft,
+    required this.neckRight,
+    required this.cardLeft,
+    required this.cardRight,
+    required this.cardHeight,
+    required this.gap,
+    this.progress = 1,
+    this.radius = 20,
+    this.fillet = 14,
+  });
+
+  final double barWidth;
+  final double barHeight;
+
+  /// Corner radius of the bar; capped at half its height, as CSS does.
+  final double barRadius;
+
+  /// The neck's sides when open: the part of the button the card stands on.
+  final double neckLeft;
+  final double neckRight;
+
+  /// The card's sides when open. They hold the neck between them.
+  final double cardLeft;
+  final double cardRight;
+  final double cardHeight;
+
+  /// Space between the bar and the card, crossed by the neck.
+  final double gap;
+  final double progress;
+
+  /// Corner radius of the card.
+  final double radius;
+
+  /// Radius of the concave joins, bar to neck and neck to card.
+  final double fillet;
+
+  List<double> get _all => [barWidth, barHeight, barRadius, neckLeft, neckRight, cardLeft, cardRight, cardHeight, gap, progress, radius, fillet];
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! UiBlobRiseGeometry) return false;
+    final a = _all, b = other._all;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(_all);
+}
+
+/// One step of the outline: a line to ([x], [y]) (the first is a move), or an arc of [radius] when it
+/// is above 0, [clockwise] false for the concave joins.
+@immutable
+class UiBlobStep {
+  const UiBlobStep(this.x, this.y, {this.radius = 0, this.clockwise = true});
+  final double x;
+  final double y;
+  final double radius;
+  final bool clockwise;
+
+  bool get isArc => radius > 0;
+
+  @override
+  String toString() => isArc ? 'arc($x, $y, r $radius${clockwise ? '' : ', concave'})' : 'line($x, $y)';
+}
+
+/// What [uiBlobRise] works out: the outline, clockwise and closed, and the card as it is now, for
+/// clipping what stands on it.
+@immutable
+class UiBlobRise {
+  const UiBlobRise(this.steps, this.card, this.cardRadius);
+  final List<UiBlobStep> steps;
+  final Rect card;
+  final double cardRadius;
+
+  Path get path {
+    final p = Path()..moveTo(steps.first.x, steps.first.y);
+    for (final s in steps.skip(1)) {
+      if (s.isArc) {
+        p.arcToPoint(Offset(s.x, s.y), radius: Radius.circular(s.radius), clockwise: s.clockwise);
+      } else {
+        p.lineTo(s.x, s.y);
+      }
+    }
+    return p..close();
+  }
+}
+
+/// The outline of a bar with a card growing up out of one of its buttons, the web `uiBlobRise`.
+UiBlobRise uiBlobRise(UiBlobRiseGeometry g) {
+  final w = g.barWidth, h = g.barHeight, fillet = g.fillet;
+  final br = math.max(0.0, [g.barRadius, w / 2, h / 2].reduce(math.min));
+  final p = math.max(0.0, g.progress);
+  final pc = math.min(1.0, p);
+  // The neck starts narrower than the button and swells to it.
+  final mid = (g.neckLeft + g.neckRight) / 2;
+  final half = ((g.neckRight - g.neckLeft) / 2) * _lerp(0.6, 1, pc);
+  final nl = mid - half, nr = mid + half;
+  // A card that ends flush with the neck keeps to it all the way, so there is never a step between them.
+  final l = g.cardLeft >= g.neckLeft ? nl : _lerp(nl, math.min(g.cardLeft, nl), pc);
+  final r = g.cardRight <= g.neckRight ? nr : _lerp(nr, math.max(g.cardRight, nr), pc);
+  final top = -(g.gap + g.cardHeight) * p;
+  final bottom = -g.gap * pc;
+  final rt = math.max(0.0, [g.radius, (r - l) / 2, (bottom - top) * 0.6].reduce(math.min));
+  final rb = math.max(0.0, [g.radius, (r - l) / 2, (bottom - top) * 0.4].reduce(math.min));
+
+  // One side, in distances outwards from the neck and inwards from the bar's own edge `e`.
+  ({double corner, double upper, double f, double rise, double touchX, double touchY, bool over}) side(double shoulder, double e) {
+    final join = math.min(fillet, -bottom / 2);
+    // Too narrow a shoulder for the corner and the join: both shrink together.
+    final k = rb + join > 0 ? math.min(1.0, shoulder / (rb + join)) : 0.0;
+    final flush = shoulder < 0.5;
+    final corner = flush ? 0.0 : rb * k;
+    final upper = flush ? 0.0 : join * k;
+    final f = math.max(0.0, math.min(fillet, flush ? -top - rt : -bottom - upper));
+    // The lower join touches the bar's flat top, or its rounded corner when the neck stands over it.
+    final cx = e - f;
+    if (cx >= br || f <= 0) {
+      final y = f > 0 || e >= br ? 0.0 : br - math.sqrt(br * br - (br - e) * (br - e));
+      return (corner: corner, upper: upper, f: f, rise: f, touchX: cx, touchY: y, over: cx < br);
+    }
+    final cy = br - math.sqrt(math.max(0, (br + f) * (br + f) - (br - cx) * (br - cx)));
+    final s = br / (br + f);
+    return (corner: corner, upper: upper, f: f, rise: -cy, touchX: br + (cx - br) * s, touchY: br + (cy - br) * s, over: true);
+  }
+
+  final steps = <UiBlobStep>[UiBlobStep(0, br)];
+  void line(double x, double y) => steps.add(UiBlobStep(x, y));
+  void arc(double x, double y, double radius, [bool clockwise = true]) =>
+      steps.add(radius < 0.01 ? UiBlobStep(x, y) : UiBlobStep(x, y, radius: radius, clockwise: clockwise));
+
+  if (p <= 0 || g.cardHeight <= 0) {
+    arc(br, 0, br);
+    line(w - br, 0);
+    arc(w, br, br);
+  } else {
+    final a = side(nl - l, nl), b = side(r - nr, w - nr);
+    if (a.over) {
+      arc(a.touchX, a.touchY, br);
+    } else {
+      arc(br, 0, br);
+      line(a.touchX, 0);
+    }
+    arc(nl, a.f > 0 ? -a.rise : a.touchY, a.f, false);
+    line(nl, bottom + a.upper);
+    arc(nl - a.upper, bottom, a.upper, false);
+    line(l + a.corner, bottom);
+    arc(l, bottom - a.corner, a.corner);
+    line(l, top + rt);
+    arc(l + rt, top, rt);
+    line(r - rt, top);
+    arc(r, top + rt, rt);
+    line(r, bottom - b.corner);
+    arc(r - b.corner, bottom, b.corner);
+    line(nr + b.upper, bottom);
+    arc(nr, bottom + b.upper, b.upper, false);
+    line(nr, b.f > 0 ? -b.rise : b.touchY);
+    arc(w - b.touchX, b.touchY, b.f, false);
+    if (!b.over) line(w - br, 0);
+    arc(w, br, br);
+  }
+  line(w, h - br);
+  arc(w - br, h, br);
+  line(br, h);
+  arc(0, h - br, br);
+  return UiBlobRise(steps, Rect.fromLTRB(l, top, r, bottom), rt);
+}
+
 /// A status colour moved to where it reads on the inverted surface a blob toast sits on: the same
 /// hue and strength of colour as [tone], at a lightness 80% of the way to [page]'s (in OKLab, as the
 /// web does with `oklch(from color-mix(in oklab, ...))`).

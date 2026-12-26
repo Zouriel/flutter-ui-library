@@ -1484,11 +1484,12 @@ File: `navigation/src/anchor-nav.ts`
 ### UiBottomNav (component, `ui-bottom-nav`)
 File: `navigation/src/bottom-nav.ts`  
 `ui-bottom-nav` — mobile-style bottom navigation bar (glass-capable). A `<nav>` of buttons; the active one carries `aria-current="page"`. (It used to claim `role="tablist"` without tab panels or arrow-key handling, which told screen readers it was something it was not.)  
-- Inputs: `items`: UiBottomNavItem[] = []; `label`: string; `glass`: boolean = this.config.glass; `iconSize`: number = 22
+- Inputs: `items`: UiBottomNavItem[] = []; `label`: string; `glass`: boolean = this.config.glass; `iconSize`: number = 22; `floating`: boolean = false (0.142.0)
+- Outputs: `action`: UiBottomNavActionEvent (0.142.0, Flutter `onAction`)
 - Two-way: `active`: string = ''
 - [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
 
-- interface `UiBottomNavItem` (bottom-nav.ts)
+- interface `UiBottomNavItem` (bottom-nav.ts), with `actions`: UiBottomNavAction[] (0.142.0)
 ### UiBreadcrumbs (component, `ui-breadcrumbs`)
 File: `navigation/src/breadcrumbs.ts`  
 `ui-breadcrumbs` — hierarchical trail. Emits `(navigate)` for items without href.  

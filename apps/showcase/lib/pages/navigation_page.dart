@@ -18,6 +18,10 @@ class _NavigationPageState extends State<NavigationPage> {
   int _glowTab = 0;
   String _side = 'inbox';
   String _bottom = 'home';
+  String _bottomNew = 'home';
+  int _choices = 2;
+  bool _floatingBar = false;
+  String? _chosen;
   String? _crumb;
   int _page = 4;
   int _step = 1;
@@ -301,20 +305,78 @@ class _NavigationPageState extends State<NavigationPage> {
           name: 'Bottom nav',
           widget: 'UiBottomNav',
           summary: 'The mobile bottom bar: equal-width destinations with an icon over a short label, the active one in the primary colour. A set of buttons, not tabs: the active one is announced as selected, and a badge is read after the label. It adds the bottom safe area under its 56px row; place it at the bottom of your screen.',
-          demo: UiBottomNav(
-            active: _bottom,
-            onChanged: (v) => setState(() => _bottom = v),
-            safeArea: false,
-            items: const [
-              UiBottomNavItem(label: 'Home', value: 'home', icon: HugeIcons.strokeRoundedHome01),
-              UiBottomNavItem(label: 'Search', value: 'search', icon: HugeIcons.strokeRoundedSearch01),
-              UiBottomNavItem(label: 'Alerts', value: 'alerts', icon: HugeIcons.strokeRoundedNotification01, badge: '3'),
-              UiBottomNavItem(label: 'Profile', value: 'me', icon: HugeIcons.strokeRoundedUserCircle),
-            ],
-          ),
+          demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space6, children: [
+            UiBottomNav(
+              active: _bottom,
+              onChanged: (v) => setState(() => _bottom = v),
+              safeArea: false,
+              items: const [
+                UiBottomNavItem(label: 'Home', value: 'home', icon: HugeIcons.strokeRoundedHome01),
+                UiBottomNavItem(label: 'Search', value: 'search', icon: HugeIcons.strokeRoundedSearch01),
+                UiBottomNavItem(label: 'Alerts', value: 'alerts', icon: HugeIcons.strokeRoundedNotification01, badge: '3'),
+                UiBottomNavItem(label: 'Profile', value: 'me', icon: HugeIcons.strokeRoundedUserCircle),
+              ],
+            ),
+            Wrap(spacing: t.space4, runSpacing: t.space3, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              UiSegmented<int>(
+                label: 'Choices',
+                value: _choices,
+                onChanged: (v) => setState(() => _choices = v),
+                options: const [UiSegmentedOption(value: 2, label: '2 choices'), UiSegmentedOption(value: 3, label: '3 choices')],
+              ),
+              UiSegmented<bool>(
+                label: 'Bar',
+                value: _floatingBar,
+                onChanged: (v) => setState(() => _floatingBar = v),
+                options: const [UiSegmentedOption(value: false, label: 'Placed'), UiSegmentedOption(value: true, label: 'Floating')],
+              ),
+              if (_chosen != null) Text('Chosen: $_chosen', style: context.uiText.body.copyWith(color: t.textMuted)),
+            ]),
+            // A page with the bar over its end: the content scrolls behind it, and leaves it room.
+            SizedBox(
+              height: 340,
+              child: Stack(children: [
+                Positioned.fill(
+                  child: ListView.builder(
+                    padding: EdgeInsets.only(bottom: UiBottomNav.floatingSpace(context)),
+                    itemCount: 12,
+                    itemBuilder: (context, i) => Padding(padding: EdgeInsets.symmetric(vertical: t.space2), child: Text('Row ${i + 1}: this page scrolls behind the bar.', style: context.uiText.body)),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: UiBottomNav(
+                    active: _bottomNew,
+                    onChanged: (v) => setState(() => _bottomNew = v),
+                    onAction: (e) => setState(() => _chosen = e.action),
+                    floating: _floatingBar,
+                    safeArea: false,
+                    label: 'Demo with choices',
+                    items: [
+                      const UiBottomNavItem(label: 'Home', value: 'home', icon: HugeIcons.strokeRoundedHome01),
+                      const UiBottomNavItem(label: 'Alerts', value: 'alerts', icon: HugeIcons.strokeRoundedNotification01, badge: '3'),
+                      UiBottomNavItem(label: 'New', value: 'new', icon: HugeIcons.strokeRoundedPlusSign, actions: [
+                        const UiBottomNavAction(label: 'Event', value: 'event', icon: HugeIcons.strokeRoundedCalendar03, description: 'Invitations, replies and an album'),
+                        const UiBottomNavAction(label: 'Album for a client', value: 'album', icon: HugeIcons.strokeRoundedAlbum02, description: 'Share the photos you took'),
+                        if (_choices == 3) const UiBottomNavAction(label: 'Template', value: 'template', icon: HugeIcons.strokeRoundedFile01),
+                      ]),
+                      const UiBottomNavItem(label: 'Search', value: 'search', icon: HugeIcons.strokeRoundedSearch01),
+                      const UiBottomNavItem(label: 'Profile', value: 'profile', icon: HugeIcons.strokeRoundedUserCircle),
+                    ],
+                  ),
+                ),
+              ]),
+            ),
+          ]),
           code: "UiBottomNav(\n  active: tab,\n  onChanged: (v) => setState(() => tab = v),\n  items: [\n    UiBottomNavItem(label: 'Home', value: 'home', icon: HugeIcons.strokeRoundedHome01),\n    UiBottomNavItem(label: 'Alerts', value: 'alerts', icon: HugeIcons.strokeRoundedNotification01, badge: '3'),\n  ],\n)",
           api: const [
-            ApiRow('items', 'List<UiBottomNavItem>', 'label, value, icon, badge, anchor.'),
+            ApiRow('items', 'List<UiBottomNavItem>', 'label, value, icon, badge, anchor, actions.'),
+            ApiRow('item.actions', 'List<UiBottomNavAction>', 'label, value, icon, description. Makes the item a menu button: pressing it leaves active alone and grows a blob up out of it with the choices. A second press, a tap outside, Escape or Back closes it.', def: 'const []'),
+            ApiRow('onAction', 'ValueChanged<UiBottomNavActionEvent>?', 'A choice was made: item and action.'),
+            ApiRow('floating', 'bool', 'A see-through pill over the page, 380 at most, 12 from the edges and the safe area, whatever glass and radius say. Put it at the bottom of a Stack.', def: 'false'),
+            ApiRow('UiBottomNav.floatingSpace(context)', 'double', 'The room a floating bar takes, safe area included: pad the end of a scroll view, or lift a toast, by it.'),
             ApiRow('item.anchor', 'String?', 'A UiTourAnchor id for this destination, so a tour step can point at it (the whole tile).', def: 'null'),
             ApiRow('active', 'String?', 'Value of the current item.'),
             ApiRow('onChanged', 'ValueChanged<String>?', 'An item was tapped.'),
