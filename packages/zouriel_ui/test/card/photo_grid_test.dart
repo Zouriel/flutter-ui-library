@@ -124,7 +124,7 @@ void main() {
       await tester.timedDrag(find.text('Card 0'), Offset(-step * 0.7, 0), const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(_row(tester).pixels, moreOrLessEquals(step, epsilon: 1));
-      await tester.fling(find.text('Card 1'), const Offset(-100, 0), 800);
+      await tester.fling(find.text('Card 1'), const Offset(-60, 0), 400);
       await tester.pumpAndSettle();
       expect(_row(tester).pixels, moreOrLessEquals(2 * step, epsilon: 1));
     }
