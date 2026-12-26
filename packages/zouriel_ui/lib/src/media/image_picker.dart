@@ -11,7 +11,7 @@ import '../theme/theme.dart';
 /// One tile of a [UiImagePicker].
 @immutable
 class UiImagePickerItem {
-  const UiImagePickerItem({required this.id, required this.image, required this.label, this.badge, this.disabled = false, this.hint});
+  const UiImagePickerItem({required this.id, required this.image, required this.label, this.badge, this.disabled = false, this.hint, this.pending = false});
 
   final String id;
 
@@ -27,6 +27,10 @@ class UiImagePickerItem {
 
   /// Why it is disabled (shown on the tile, and read as the hint), or anything more to say.
   final String? hint;
+
+  /// Still being made (0.146.0): a spinner stands where the picture will appear. It can't be picked;
+  /// the others can. [image] is not loaded.
+  final bool pending;
 }
 
 /// `ui-image-picker`: a grid of image tiles to choose from (search results, stock art, uploads).
@@ -46,6 +50,7 @@ class UiImagePicker extends StatelessWidget {
     this.onPick,
     this.onMore,
     this.busyId,
+    this.selectedId,
     this.loading = false,
     this.hasMore = false,
     this.minThumb = 96,
@@ -60,6 +65,9 @@ class UiImagePicker extends StatelessWidget {
 
   /// The tile being fetched; the others wait while it is.
   final String? busyId;
+
+  /// The chosen tile (0.146.0): a ring and a tick. Null when nothing is chosen.
+  final String? selectedId;
 
   /// A page is loading.
   final bool loading;
@@ -86,7 +94,8 @@ class UiImagePicker extends StatelessWidget {
             _Cell(
               item: item,
               busy: busyId == item.id,
-              blocked: item.disabled || (busyId != null && busyId != item.id),
+              selected: selectedId == null ? null : selectedId == item.id,
+              blocked: item.disabled || item.pending || (busyId != null && busyId != item.id),
               captions: captions,
               draggable: draggable,
               onPick: onPick,
@@ -115,9 +124,12 @@ class UiImagePicker extends StatelessWidget {
 }
 
 class _Cell extends StatefulWidget {
-  const _Cell({required this.item, required this.busy, required this.blocked, required this.captions, required this.draggable, required this.onPick});
+  const _Cell({required this.item, required this.busy, required this.selected, required this.blocked, required this.captions, required this.draggable, required this.onPick});
   final UiImagePickerItem item;
   final bool busy, blocked, captions, draggable;
+
+  /// Null when no tile of the grid is chosen.
+  final bool? selected;
   final ValueChanged<UiImagePickerItem>? onPick;
 
   @override
@@ -142,8 +154,11 @@ class _CellState extends State<_Cell> {
     // A disabled tile with a reason says why on the tile itself: the art dims, the reason sits on a
     // strip along the bottom at full strength.
     final reason = item.disabled && item.hint != null;
+    final selected = widget.selected ?? false;
     Widget tile(UiStates s) {
-      final content = _broken
+      final content = item.pending
+          ? Center(child: UiSpinner(label: item.label))
+          : _broken
           ? Column(mainAxisAlignment: MainAxisAlignment.center, spacing: t.space1, children: [
               UiIcon(HugeIcons.strokeRoundedImage01, size: 22, strokeWidth: 1.6, color: t.textMuted),
               Flexible(
@@ -164,19 +179,19 @@ class _CellState extends State<_Cell> {
       return AspectRatio(
         aspectRatio: 1,
         child: AnimatedOpacity(
-          opacity: s.disabled && !widget.busy && !reason ? 0.5 : 1,
+          opacity: s.disabled && !widget.busy && !reason && !item.pending ? 0.5 : 1,
           duration: t.motionBase,
           child: AnimatedContainer(
             duration: context.uiAnimate ? t.motionBase : Duration.zero,
             decoration: BoxDecoration(
               borderRadius: r,
               border: Border.all(color: widget.busy || (s.hovered && !s.disabled) ? t.primary : t.border),
-              boxShadow: uiFocusRing(t, show: s.focused),
+              boxShadow: selected && !s.focused ? [BoxShadow(color: t.primary, spreadRadius: 2)] : uiFocusRing(t, show: s.focused),
             ),
             child: ClipRRect(
               borderRadius: r,
               child: CustomPaint(
-                painter: _Checker(t.surface, t.surfaceSubtle),
+                painter: _Checker(item.pending ? t.surfaceSubtle : t.surface, t.surfaceSubtle),
                 child: Stack(fit: StackFit.expand, children: [
                   Opacity(opacity: reason ? 0.45 : 1, child: Padding(padding: EdgeInsets.all(t.space2), child: content)),
                   if (item.badge != null)
@@ -187,6 +202,18 @@ class _CellState extends State<_Cell> {
                         padding: EdgeInsets.symmetric(horizontal: t.space1),
                         decoration: BoxDecoration(color: t.primary, borderRadius: BorderRadius.circular(t.radiusPill)),
                         child: Text(item.badge!, style: context.uiText.label.copyWith(fontSize: 11, height: 16 / 11, color: t.primaryContrast)),
+                      ),
+                    ),
+                  if (selected)
+                    PositionedDirectional(
+                      top: t.space1,
+                      start: t.space1,
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: t.primary, shape: BoxShape.circle),
+                        child: UiIcon(HugeIcons.strokeRoundedTick02, size: 14, strokeWidth: 2, color: t.primaryContrast),
                       ),
                     ),
                   if (reason)
@@ -220,11 +247,12 @@ class _CellState extends State<_Cell> {
       padTouchTarget: false,
       semanticLabel: item.label,
       semanticHint: item.hint,
-      excludeChildSemantics: !widget.busy,
+      excludeChildSemantics: !widget.busy || item.pending,
       builder: (context, s) => Semantics(liveRegion: widget.busy, child: tile(s)),
     );
+    if (widget.selected != null) cell = MergeSemantics(child: Semantics(selected: selected, child: cell));
 
-    if (widget.draggable && !item.disabled) {
+    if (widget.draggable && !item.disabled && !item.pending) {
       cell = LongPressDraggable<UiImagePickerItem>(
         data: item,
         feedback: SizedBox.square(

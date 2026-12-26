@@ -68,6 +68,8 @@ class _MediaPageState extends State<MediaPage> {
   final List<UiImagePickerItem> _items = [];
   String? _busy;
   String? _chosen;
+  String _madeChoice = 'art0';
+  bool _making = false;
   bool _loading = false;
   String _coverChoice = 'none yet';
   bool _repositioning = false;
@@ -419,6 +421,14 @@ class _MediaPageState extends State<MediaPage> {
               onPick: _choose,
               onMore: _more,
             ),
+            // One chosen, and one still being made.
+            UiButton(label: _making ? 'Stop making one' : 'Make one', size: UiSize.sm, variant: UiButtonVariant.outline, onPressed: () => setState(() => _making = !_making)),
+            UiImagePicker(
+              minThumb: 88,
+              selectedId: _madeChoice,
+              items: [if (_making) UiImagePickerItem(id: 'new', image: DemoArt.palette[0], label: 'Being made', pending: true), ..._page(0).take(3)],
+              onPick: (i) => setState(() => _madeChoice = i.id),
+            ),
             UiText(_chosen == null ? 'Pick an artwork' : 'Chose ${_chosen!}', variant: UiTextVariant.caption),
           ]),
           code: 'UiImagePicker(\n  items: items,\n  busyId: busy,\n  hasMore: true,\n  onPick: choose,\n  onMore: loadMore,\n)',
@@ -426,13 +436,14 @@ class _MediaPageState extends State<MediaPage> {
             ApiRow('items', 'List<UiImagePickerItem>', 'The tiles.'),
             ApiRow('onPick / onMore', 'ValueChanged / VoidCallback?', 'A tile chosen; the next page wanted.'),
             ApiRow('busyId', 'String?', 'The tile being fetched.'),
+            ApiRow('selectedId', 'String?', 'The chosen tile: a ring and a tick (0.146.0).'),
             ApiRow('loading / hasMore', 'bool', 'A page is loading; there is another.', def: 'false'),
             ApiRow('minThumb', 'double', 'Narrowest tile.', def: '96'),
             ApiRow('captions', 'bool', 'Label under each tile.', def: 'false'),
             ApiRow('emptyText', 'String', 'With no items.'),
             ApiRow('draggable', 'bool', 'Long press to drag (data: the item).', def: 'false'),
           ],
-          shapes: 'UiImagePickerItem({required String id, required ImageProvider image, required String label,\n  String? badge, bool disabled = false, String? hint})',
+          shapes: 'UiImagePickerItem({required String id, required ImageProvider image, required String label,\n  String? badge, bool disabled = false, String? hint, bool pending = false})\npending (0.146.0): still being made, so a spinner stands where the picture will appear',
         ),
         DocSection(
           name: 'Masonry grid',

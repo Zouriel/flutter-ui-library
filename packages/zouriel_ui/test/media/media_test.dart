@@ -1,7 +1,9 @@
+import 'dart:ui' show Tristate;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../helpers.dart';
@@ -227,6 +229,34 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Art 2'));
       expect(picked, ['i2']);
       expect(find.bySemanticsLabel('Adding Art 1'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('the chosen tile has a tick in the colour that reads on its fill, whatever colour the theme gives icons', (tester) async {
+      final handle = tester.ensureSemantics();
+      for (final theme in [UiThemeName.maldives, UiThemeName.light]) {
+        await pumpUi(tester, SizedBox(width: 390, child: UiImagePicker(items: items(3), selectedId: 'i2', onPick: (_) {})), theme: theme);
+        final tick = find.byWidgetPredicate((w) => w is UiIcon && w.icon == HugeIcons.strokeRoundedTick02);
+        expect(tick, findsOneWidget);
+        final t = tester.element(tick).ui;
+        expect(tester.widget<HugeIcon>(find.descendant(of: tick, matching: find.byType(HugeIcon))).color, t.primaryContrast);
+        expect(tester.getSemantics(find.bySemanticsLabel('Art 2')).flagsCollection.isSelected, Tristate.isTrue);
+        expect(tester.getSemantics(find.bySemanticsLabel('Art 0')).flagsCollection.isSelected, Tristate.isFalse);
+      }
+      handle.dispose();
+    });
+
+    testWidgets('a spinner stands where a picture is still being made; the others can be picked', (tester) async {
+      final handle = tester.ensureSemantics();
+      final picked = <String>[];
+      await pumpUiFrames(tester, SizedBox(width: 390, child: UiImagePicker(
+        items: [UiImagePickerItem(id: 'new', image: MemoryImage(Uint8List(0)), label: 'Pink roses', pending: true), ...items(2)],
+        onPick: (i) => picked.add(i.id),
+      )));
+      expect(find.byType(UiSpinner), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Pink roses'));
+      await tester.tap(find.bySemanticsLabel('Art 1'));
+      expect(picked, ['i1']);
       handle.dispose();
     });
 
