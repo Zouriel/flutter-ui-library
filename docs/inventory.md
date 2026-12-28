@@ -1954,6 +1954,14 @@ A message: mine at the inline end in primary, theirs at the start on the raised 
 - Inputs: `mine` = false; `mineSide` (UiChatBubbleSide end | right, default `UiConfig.chatMineSide`, 0.46.3); `meta`; `ariaLabel`
 - [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
 
+### UiHtvsViewer (component, `ui-htvs-viewer`) (0.147)
+File: `htvs-viewer/src/htvs-viewer.ts`  
+Shows a finished, scroll-driven page (a hypertext visual story) from its address or HTML, sealed off from the app. Flutter: `package:zouriel_ui/htvs.dart`.  
+- Inputs: `src`; `html`; `title`; `links` (Flutter `onLink`); `interactive`; `fullscreen`; `timeout`
+- Outputs: `loaded`; `failed`; `message`
+- Methods: `reload()`; `tell(data)`; `state` (Flutter `UiHtvsController`)
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
 ### UiMap (component, `ui-map`) (0.35)
 File: `map/src/map.ts`  
 OpenStreetMap map (Leaflet on the web, flutter_map here) with markers, a draggable pin, themed controls and dimmed dark tiles. Flutter: `package:zouriel_ui/map.dart`.  

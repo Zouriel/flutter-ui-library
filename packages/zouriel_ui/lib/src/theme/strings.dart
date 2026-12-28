@@ -98,6 +98,9 @@ class UiStrings {
     this.volume = 'Volume',
     this.playbackSpeed = 'Playback speed',
     this.fullscreen = 'Fullscreen',
+    this.exitFullscreen = 'Exit full screen',
+    this.tryAgain = 'Try again',
+    this.htvsFailed = "This page didn't open.",
     this.video = 'Video',
     this.mediaSet = 'Everything in this set',
     this.path = 'Path',
@@ -334,6 +337,9 @@ class UiStrings {
     volume: 'އަޑު',
     playbackSpeed: 'ޕްލޭ ކުރާ މިންވަރު',
     fullscreen: 'ފުލް ސްކްރީން',
+    exitFullscreen: 'ފުލް ސްކްރީން ނިއްމާ',
+    tryAgain: 'އަލުން މަސައްކަތްކުރޭ',
+    htvsFailed: 'މި ޞަފްޙާއެއް ނުހުޅުވުނު.',
     video: 'ވީޑިއޯ',
     mediaSet: 'މި ސެޓްގައި ހުރިހާ އެއްޗެއް',
     path: 'މަގު',
@@ -728,6 +734,15 @@ class UiStrings {
 
   /// Video fullscreen (web).
   final String fullscreen;
+
+  /// Leave full screen (HTVS viewer).
+  final String exitFullscreen;
+
+  /// HTVS viewer: load the page again.
+  final String tryAgain;
+
+  /// HTVS viewer: the page didn't arrive.
+  final String htvsFailed;
 
   /// Video player name.
   final String video;
@@ -1243,6 +1258,9 @@ class UiStrings {
     String? volume,
     String? playbackSpeed,
     String? fullscreen,
+    String? exitFullscreen,
+    String? tryAgain,
+    String? htvsFailed,
     String? video,
     String? mediaSet,
     String? path,
@@ -1474,6 +1492,9 @@ class UiStrings {
         volume: volume ?? this.volume,
         playbackSpeed: playbackSpeed ?? this.playbackSpeed,
         fullscreen: fullscreen ?? this.fullscreen,
+        exitFullscreen: exitFullscreen ?? this.exitFullscreen,
+        tryAgain: tryAgain ?? this.tryAgain,
+        htvsFailed: htvsFailed ?? this.htvsFailed,
         video: video ?? this.video,
         mediaSet: mediaSet ?? this.mediaSet,
         path: path ?? this.path,
@@ -1707,6 +1728,9 @@ class UiStrings {
         'volume': volume,
         'playbackSpeed': playbackSpeed,
         'fullscreen': fullscreen,
+        'exitFullscreen': exitFullscreen,
+        'tryAgain': tryAgain,
+        'htvsFailed': htvsFailed,
         'video': video,
         'mediaSet': mediaSet,
         'path': path,

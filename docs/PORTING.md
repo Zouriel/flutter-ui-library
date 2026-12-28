@@ -1,5 +1,20 @@
 # Porting @zouriel/ui to Flutter
 
+## HTVS viewer (0.147.0)
+
+`UiHtvsViewer` is the web's `ui-htvs-viewer`, in its own library (`package:zouriel_ui/htvs.dart`) on `webview_flutter`.
+
+- The web shows the page in a sandboxed frame, a phone in its own web view (Android and iOS only). A web view has no sandbox, so what
+  is kept from the page differs: it gets no way into the app but `onMessage`, and may not leave its own address. Its site's cookies
+  are the web view's, shared between viewers.
+- The web's `links` opens a new tab. Here a tapped link is stopped and handed to `onLink`; the app opens it or not.
+- `tell` / `reload` / `state` are on a `UiHtvsController` (the web's template reference). A message the page sends before it has
+  finished loading isn't heard here.
+- Full screen is a route with the same web view moved into it, so the reader keeps their place. The web uses the Fullscreen API, or
+  covers the window where there is none.
+- `src` must be a whole http(s) address; there is no "this site" for a relative one.
+- `surface` is Flutter only: the web view to draw with, so widget tests need no platform view.
+
 ## Chat widget above the phone keyboard with a draggable launcher (0.146.1)
 
 An Angular fault only: with `launcher="draggable"` the full-screen panel was fixed to the window, so the keyboard covered its footer.

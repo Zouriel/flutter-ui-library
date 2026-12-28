@@ -65,6 +65,11 @@ marker without exposing its id; `pinDraggable: false` shows a read-only pin; `ti
 request headers. Widget tests can pass `UiMapBlankTiles()` to avoid the network without adding
 flutter_map as a direct dependency. Map control words are in `UiStrings`.
 
+**HTVS viewer:** `import 'package:zouriel_ui/htvs.dart';` for `UiHtvsViewer`, which shows a hypertext visual story (a
+finished, scroll-driven page) from its address or HTML in the phone's web view. The page can't call into the app or
+leave its address: tapped links come to `onLink`, what it says to `onMessage`. Android needs the `INTERNET`
+permission in the app's manifest for pages with an address.
+
 **Sign in with Google:** `UiGoogleSignInButton` draws Google's branded button (light, dark,
 neutral or `auto` from the theme; rectangular or pill; `loading`; `expand`). The library doesn't
 sign anyone in: add the `google_sign_in` package to the app, call

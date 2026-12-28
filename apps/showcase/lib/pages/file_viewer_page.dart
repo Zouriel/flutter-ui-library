@@ -3,6 +3,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../docs/doc.dart';
+import 'htvs_demo.dart';
 import 'media_page.dart' show DemoArt;
 
 const _sampleCode = '''import 'package:zouriel_ui/zouriel_ui.dart';
@@ -236,6 +237,27 @@ class _FileViewerPageState extends State<FileViewerPage> {
             ApiRow('onPageChanged', 'ValueChanged<int>?', 'Each page turn.'),
             ApiRow('maxHeight', 'double?', 'Height in an unbounded parent (70% of the screen).'),
             ApiRow('fill', 'bool', 'The whole page: each page fitted (100% = fitted), controls floating at the bottom, a Fit button.', def: 'false'),
+          ],
+        ),
+        DocSection(
+          name: 'HTVS viewer',
+          widget: 'UiHtvsViewer',
+          summary: 'From package:zouriel_ui/htvs.dart. Shows an HTVS (hypertext visual story): a finished, scroll-driven page such as an invitation or an illustrated story, from its address or its HTML, in the phone\'s web view (Android and iOS). It takes all the space its parent gives and the page scrolls inside it; for a phone preview put it in a UiDeviceFrame. The page gets nothing of the app\'s: what it says arrives in onMessage as plain data, and a link the reader taps is stopped and handed to onLink, so nothing opens unless the app opens it.',
+          demo: const HtvsDemo(),
+          code: "UiHtvsViewer(\n  title: 'The boat that waited',\n  src: 'https://example.com/stories/boat/',\n  fullscreen: true,\n  onLink: (uri) => launchUrl(uri),\n  onMessage: (said) => print(said),\n)",
+          api: const [
+            ApiRow('src / html', 'String?', 'The page\'s address (http or https only), or its whole HTML. HTML wins when both are given.'),
+            ApiRow('title', 'String', 'What the page is, for screen readers.'),
+            ApiRow('interactive', 'bool', 'False makes it a picture of the page: no scrolling, tapping or screen reader.', def: 'true'),
+            ApiRow('fullscreen', 'bool', 'Show the full screen button. Back or Escape comes back.', def: 'false'),
+            ApiRow('timeout', 'Duration', 'How long a page may take before it counts as failed, with a Try again button; zero waits for ever.', def: '20 seconds'),
+            ApiRow('maxHeight', 'double?', 'Height in an unbounded parent (70% of the screen).'),
+            ApiRow('loading', 'Widget?', 'Shown while the page arrives, instead of the spinner.'),
+            ApiRow('controller', 'UiHtvsController?', 'state, reload(), and tell(data) to hand the page a message.'),
+            ApiRow('onLoaded / onFailed', 'VoidCallback?', 'The page is on screen / didn\'t arrive or has an address that can\'t be opened.'),
+            ApiRow('onLink', 'ValueChanged<Uri>?', 'A link was tapped in the page. It never opens by itself.'),
+            ApiRow('onMessage', 'ValueChanged<Object?>?', 'What the page said with parent.postMessage. Treat it as text from a stranger.'),
+            ApiRow('surface', 'UiHtvsSurfaceFactory', 'The web view to draw with; a widget test passes its own.'),
           ],
         ),
       ],
