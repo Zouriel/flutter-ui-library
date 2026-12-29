@@ -185,6 +185,8 @@ class _CommentThreadSectionState extends State<CommentThreadSection> {
             canWrite: _signedIn,
             me: const UiCommentUser(name: 'Sam Rivers'),
             hasMore: true,
+            onMore: () {},
+            onMoreReplies: (_) {},
             signedOut: const UiText('Sign in to join in.'),
             onPost: (p) {
               setState(() => _new.add((p.replyTo, 'new-${++_posted}', p.text)));
