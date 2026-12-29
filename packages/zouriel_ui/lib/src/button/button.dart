@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
@@ -305,7 +306,7 @@ class UiButton extends StatelessWidget {
     final isBrand = metal == null && variant == UiButtonVariant.brand;
     final fontSize = switch (size) { UiSize.sm => 13.0, UiSize.md => 14.0, UiSize.lg => 15.0, UiSize.xl => 17.0 };
     final padX = switch (size) { UiSize.sm => t.space3, UiSize.md => t.space4, UiSize.lg => t.space6, UiSize.xl => t.space8 };
-    final r = !rounded ? 0.0 : isBrand ? t.radiusPill : size == UiSize.xl ? t.radiusLg : t.radius;
+    final r = !rounded ? 0.0 : isBrand ? t.radiusPill : size == UiSize.xl ? math.max(t.radiusLg, t.buttonRadius) : t.buttonRadius;
     final shape = UiButtonJoin.shape(context, r);
     final link = _linkOf(context, href, onPressed, current);
     // The page that is open, on a button that sits on the page: the look of a selected item.
@@ -485,7 +486,7 @@ class UiIconButton extends StatelessWidget {
     final t = theme.tokens;
     final rounded = radius ?? theme.config.radius;
     final dim = size.height(t);
-    final r = round ? t.radiusPill : rounded ? t.radius : 0.0;
+    final r = round ? t.radiusPill : rounded ? t.buttonRadius : 0.0;
     final shape = UiButtonJoin.shape(context, r);
     final iconSize = switch (size) { UiSize.sm => 14.0, UiSize.md => 16.0, UiSize.lg => 18.0, UiSize.xl => 24.0 };
     final link = _linkOf(context, href, onPressed, current);

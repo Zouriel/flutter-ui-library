@@ -1,4 +1,4 @@
-/// @zouriel/ui for Flutter: token-driven components with 15 themes, built on the widgets layer.
+/// @zouriel/ui for Flutter: token-driven components with 17 themes, built on the widgets layer.
 library;
 
 export 'src/badge/badge.dart';
@@ -11,6 +11,7 @@ export 'src/button/messenger_button.dart';
 export 'src/button/messenger_switch.dart';
 export 'src/button/hold_button.dart';
 export 'src/card/card.dart';
+export 'src/card/cover_card.dart';
 export 'src/card/feature_card.dart';
 export 'src/card/feature_colors.dart';
 export 'src/card/photo_card.dart';
@@ -36,6 +37,8 @@ export 'src/overlay/anchored.dart';
 export 'src/chart/bar_chart.dart';
 export 'src/chart/chart_scale.dart';
 export 'src/plans/plans.dart';
+export 'src/layout/shelf.dart';
+export 'src/data/comment_thread.dart';
 export 'src/text/text.dart';
 export 'src/theme/app.dart';
 export 'src/theme/glass_sheet.dart';

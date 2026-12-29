@@ -1,7 +1,7 @@
 # zouriel_ui (Flutter) — 0.108.1
 
 The [@zouriel/ui](https://github.com/Zouriel/angular-ui-library) design system for Flutter: the same
-tokens, 15 themes and components as the Angular library, built on Flutter's widgets layer (no
+tokens, 17 themes and components as the Angular library, built on Flutter's widgets layer (no
 Material), accessible, and tested component by component. Web docs for the Angular version:
 <https://zouriel.com/uilib/>.
 

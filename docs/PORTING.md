@@ -2032,3 +2032,13 @@ same numbers. Where Flutter differs:
 - A handle's touch target is pushed inward at the picture's edges (the dot stays on the point): a widget can't be hit
   outside its parent's box.
 - A handle's recognizer wins the arena on touch-down, so no scroll view around it can take the drag.
+
+## Artsies themes, cover cards, shelf, comment thread (0.149.0)
+
+- The themes add four tokens: `fieldRadius` and `buttonRadius` (both equal to `radius` everywhere else) and
+  the nullable `fontWeightHeading` / `lineHeightHeading`, which `UiTypography` applies to every heading.
+- `tool/gen_tokens.mjs` lists the web tokens with no Flutter twin in `ANGULAR_ONLY`; take one out when
+  its twin lands.
+- Web `src` is `src` (an address) or `image` (an `ImageProvider`); the `[cover-action]` and
+  `[thread-signed-out]` slots are `coverAction` and `signedOut`; `clear()` is on `UiCommentThreadState`.
+- A card with an `href` follows it through `UiLinkScope`; `onActivate` is for a card without one.

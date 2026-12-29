@@ -59,13 +59,18 @@ void main() {
       expect(c.compact, isTrue);
       expect([t.fontSizeSm, t.fontSizeMd, t.fontSizeLg], [12, 14, 16], reason: '$name');
       for (final (a, b) in [(t.fontSizeH1, base.fontSizeH1), (t.fontSizeH2, base.fontSizeH2), (t.fontSizeH3, base.fontSizeH3), (t.fontSizeH5, base.fontSizeH5), (t.fontSizeH6, base.fontSizeH6)]) {
-        expect(a / b, inInclusiveRange(0.88, 0.94), reason: '$name $a/$b');
+        // Artsies already sets headings below the compact scale, and keeps them.
+        if (name.name.startsWith('artsies') && b <= a) {
+          expect(a, b, reason: '$name $a/$b');
+        } else {
+          expect(a / b, inInclusiveRange(0.88, 0.94), reason: '$name $a/$b');
+        }
       }
       expect([t.sizeSm, t.sizeMd, t.sizeLg], [24, base.sizeMd - 4, base.sizeLg - 4]);
       expect(t.fontScale, 0.93);
       expect(t.densityScale, 0.9);
       expect(c.typography.body.fontSize, 14);
-      expect(c.typography.h3.fontSize, 20);
+      expect(c.typography.h3.fontSize, name.name.startsWith('artsies') ? 18 : 20);
     }
   });
 

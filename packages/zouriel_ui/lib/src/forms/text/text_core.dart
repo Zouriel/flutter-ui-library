@@ -73,7 +73,7 @@ class UiFieldFrame extends StatelessWidget {
     final theme = context.uiTheme;
     final t = theme.tokens;
     final rounded = radius ?? theme.config.radius;
-    final r = rounded ? (borderRadius ?? t.radius) : 0.0;
+    final r = rounded ? (borderRadius ?? t.fieldRadius) : 0.0;
     final border = invalid ? t.danger : focused || active ? t.primary : (borderColor ?? t.controlBorder);
     final ring = focused ? (invalid ? uiDangerRing(t) : t.focusRing) : const <BoxShadow>[];
     final animate = context.uiAnimate;

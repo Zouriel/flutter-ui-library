@@ -147,7 +147,7 @@ class _MenuPanel<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.ui;
-    final r = context.uiTheme.config.radius ? t.radius : 0.0;
+    final r = context.uiTheme.config.radius ? t.buttonRadius : 0.0;
     final touch = uiTouchPlatform(context);
     return Semantics(
       container: true,

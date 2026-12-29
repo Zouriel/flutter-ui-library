@@ -7,18 +7,18 @@ void main() {
     expect(uiCurrentThemes.toSet().intersection(uiLegacyThemes.toSet()), isEmpty);
     expect({...uiCurrentThemes, ...uiLegacyThemes}, UiThemeName.values.toSet());
     expect(uiCurrentThemes.length + uiLegacyThemes.length, UiThemeName.values.length);
-    expect(uiCurrentThemes, hasLength(19));
+    expect(uiCurrentThemes, hasLength(21));
     expect(uiLegacyThemes, hasLength(12));
   });
 
   test('lists the themes in the web order (UI_CURRENT_THEMES, UI_LEGACY_THEMES), web names camelCased', () {
     String web(UiThemeName t) => t.name.replaceAllMapped(RegExp('[A-Z]'), (m) => '-${m[0]!.toLowerCase()}');
     // Only the hyphenated web names (x-dark) are camelCased; the palette names were camelCase on the web too.
-    final hyphenated = {'navyDark', 'maldivesDark', 'ruggedDark', 'glacierDark', 'oxbloodDark', 'graphiteDark', 'cocoaDark', 'violetDark'};
+    final hyphenated = {'navyDark', 'maldivesDark', 'ruggedDark', 'glacierDark', 'oxbloodDark', 'graphiteDark', 'cocoaDark', 'violetDark', 'artsiesDark'};
     expect([for (final t in uiCurrentThemes) hyphenated.contains(t.name) ? web(t) : t.name], [
       'dark', 'light', 'navy', 'navy-dark', 'darkOrange', 'maldives', 'maldives-dark',
       'rugged', 'rugged-dark', 'glacier', 'glacier-dark', 'oxblood', 'oxblood-dark',
-      'graphite', 'graphite-dark', 'cocoa', 'cocoa-dark', 'violet', 'violet-dark',
+      'graphite', 'graphite-dark', 'cocoa', 'cocoa-dark', 'violet', 'violet-dark', 'artsies', 'artsies-dark',
     ]);
     expect([for (final t in uiLegacyThemes) t.name], [
       'winterDark', 'winterLight', 'lightOrange', 'lightPink', 'darkPink', 'goldBlack', 'goldRed',
@@ -58,6 +58,27 @@ void main() {
     }
   });
 
+  test('artsies: bundled Figtree and Unbounded 600 headings, pill buttons, 18px cards; other themes keep their own', () {
+    for (final name in [UiThemeName.artsies, UiThemeName.artsiesDark]) {
+      final data = UiThemeData(name: name);
+      expect(data.typography.body.fontFamily, 'packages/zouriel_ui/Figtree');
+      expect(data.typography.h1.fontFamily, 'packages/zouriel_ui/Unbounded');
+      expect(data.typography.h1.fontWeight, FontWeight.w600);
+      expect(data.typography.h6.fontWeight, FontWeight.w600);
+      expect(data.typography.h2.height, 1.25);
+      expect(data.tokens.radiusLg, 18);
+      expect(data.tokens.buttonRadius, data.tokens.radiusPill);
+      expect(data.tokens.fieldRadius, 14);
+    }
+    final dark = UiThemeData(name: UiThemeName.dark);
+    expect(dark.typography.h1.fontWeight, FontWeight.w700);
+    expect(dark.typography.h1.height, 1.1);
+    for (final name in uiCurrentThemes.where((n) => !n.name.startsWith('artsies'))) {
+      final t = uiThemeTokens[name]!;
+      expect([t.buttonRadius, t.fieldRadius], [t.radius, t.radius], reason: name.name);
+    }
+  });
+
   group('toggle', () {
     const pairs = {
       UiThemeName.light: UiThemeName.dark,
@@ -70,6 +91,7 @@ void main() {
       UiThemeName.graphite: UiThemeName.graphiteDark,
       UiThemeName.cocoa: UiThemeName.cocoaDark,
       UiThemeName.violet: UiThemeName.violetDark,
+      UiThemeName.artsies: UiThemeName.artsiesDark,
     };
     for (final e in pairs.entries) {
       test('${e.key.name} <-> ${e.value.name}', () {
@@ -114,6 +136,28 @@ void main() {
     for (final t in [...uiLegacyThemes, UiThemeName.darkOrange, UiThemeName.maldives, UiThemeName.maldivesDark, UiThemeName.dark, UiThemeName.light]) {
       expect(uiThemeTokens[t]!.glassHighlightTop.a, 0, reason: t.name);
       expect(uiThemeTokens[t]!.glassHighlightEdge.a, 0, reason: t.name);
+    }
+  });
+
+  test('Artsies labels hold 4.5:1 on their fills, the gradient button on both ends', () {
+    double ratio(Color a, Color b) {
+      final x = a.computeLuminance() + .05, y = b.computeLuminance() + .05;
+      return x > y ? x / y : y / x;
+    }
+
+    for (final name in [UiThemeName.artsies, UiThemeName.artsiesDark]) {
+      final t = uiThemeTokens[name]!;
+      final pairs = {
+        'text on surface': (t.text, t.surface),
+        'muted on surface': (t.textMuted, t.surface),
+        'muted on page': (t.textMuted, t.bg),
+        'primary label': (t.primaryContrast, t.primary),
+        'accent label': (t.accentContrast, t.accent),
+        for (final (i, c) in t.gradientBrand.colors.indexed) 'brand label on stop $i': (t.gradientBrandContrast!, c),
+      };
+      for (final e in pairs.entries) {
+        expect(ratio(e.value.$1, e.value.$2), greaterThanOrEqualTo(4.5), reason: '${name.name}: ${e.key}');
+      }
     }
   });
 }

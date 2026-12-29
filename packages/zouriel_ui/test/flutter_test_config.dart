@@ -14,6 +14,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     'Space Grotesk': 'SpaceGrotesk',
     'Bricolage Grotesque': 'BricolageGrotesque',
     'Poppins': 'Poppins',
+    'Figtree': 'Figtree',
+    'Unbounded': 'Unbounded',
   };
   for (final e in families.entries) {
     final loader = FontLoader('packages/zouriel_ui/${e.key}');

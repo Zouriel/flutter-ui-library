@@ -3,6 +3,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../docs/doc.dart';
+import 'artsies_sections.dart';
 import 'messenger_sections.dart';
 import 'media_page.dart' show DemoArt;
 import 'navdata_sections.dart';
@@ -674,6 +675,8 @@ class _DataPageState extends State<DataPage> {
         const ContactChannelsSection(),
         const ContactChannelsSmsSection(),
         const TableCellSection(),
+        const CoverCardsSection(),
+        const CommentThreadSection(),
       ],
     );
   }

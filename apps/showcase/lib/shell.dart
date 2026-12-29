@@ -26,6 +26,8 @@ const themeLabels = {
   UiThemeName.cocoaDark: 'Cocoa Dark',
   UiThemeName.violet: 'Violet',
   UiThemeName.violetDark: 'Violet Dark',
+  UiThemeName.artsies: 'Artsies',
+  UiThemeName.artsiesDark: 'Artsies Dark',
   // Legacy: still supported, not for new work.
   UiThemeName.winterDark: 'Winter Dark (legacy)',
   UiThemeName.winterLight: 'Winter Light (legacy)',

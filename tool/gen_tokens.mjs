@@ -13,7 +13,7 @@ const [stylesDir, outFile, chrome] = process.argv.slice(2);
 const pw = process.env.PLAYWRIGHT ?? '/home/zouriel/personal/uilibraries/angular/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(pw);
 
-const files = ['tokens.css', 'theme-palettes.css', 'theme-dark-orange.css', 'theme-maldives.css', 'theme-liquid.css'];
+const files = ['tokens.css', 'theme-palettes.css', 'theme-dark-orange.css', 'theme-maldives.css', 'theme-liquid.css', 'theme-artsies.css'];
 // Web fonts are fetched at runtime on the web; the Flutter package bundles its own, so drop the import.
 const css = files.map((f) => readFileSync(join(stylesDir, f), 'utf8').replace(/@import url\([^)]*\);/g, '')).join('\n');
 
@@ -25,7 +25,7 @@ const THEMES = ['dark', 'light', 'lightOrange', 'lightPink', 'lightTeal', 'light
   'navy', 'navy-dark',
   'rugged', 'rugged-dark', 'glacier', 'glacier-dark', 'oxblood', 'oxblood-dark',
   'graphite', 'graphite-dark', 'cocoa', 'cocoa-dark', 'violet', 'violet-dark',
-  'winterDark', 'winterLight'];
+  'winterDark', 'winterLight', 'artsies', 'artsies-dark'];
 // One line of doc per enum value (current themes first in the web's UI_CURRENT_THEMES; legacy ones say so).
 const LEGACY_DOC = 'Legacy: still supported and unchanged, but new work should use a current theme.';
 const DOCS = {
@@ -48,19 +48,42 @@ const DOCS = {
   'cocoa-dark': 'Liquid: cocoa at night.',
   violet: 'Liquid: Mist, Ink and Electric Violet.',
   'violet-dark': 'Liquid: violet at night.',
+  artsies: 'Violet and pink on pale lavender, for stories and art (theme-artsies.css).',
+  'artsies-dark': 'Artsies at night: deep aubergine and a lifted violet.',
   winterDark: 'Deprecated: the retired Winter name, an alias with the same tokens as [navyDark]. ' + LEGACY_DOC,
   winterLight: 'Deprecated: the retired Winter name, an alias with the same tokens as [navy]. ' + LEGACY_DOC,
 };
 const docFor = (t) => DOCS[t] ?? LEGACY_DOC;
 const enumName = (t) => t.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 
+// Tokens of the web library with no Flutter twin (component sizes, page layout, section heroes and the
+// like): they are not generated. Take one out of this list when its Flutter twin lands, and check its type.
+const ANGULAR_ONLY = new Set([
+  '--ui-backdrop-scrim-soft', '--ui-backdrop-scrim-strong', '--ui-space-5', '--ui-space-7', '--ui-space-10',
+  '--ui-font-size-display-xl', '--ui-font-size-display-lg', '--ui-font-size-title', '--ui-font-size-subtitle',
+  '--ui-font-size-lead', '--ui-font-size-stat', '--ui-line-height-body', '--ui-radius-xl', '--ui-chat-clearance',
+  '--ui-page-max-width', '--ui-page-gutter', '--ui-section-pad-block', '--ui-navbar-height',
+  '--ui-nav-letter-spacing', '--ui-nav-font-size', '--ui-brand-stripe', '--ui-brand-stripe-height',
+  '--ui-scrim-hero', '--ui-scrim-section', '--ui-scrim-start', '--ui-scrim-bottom', '--ui-scrim-band',
+  '--ui-official-banner-bg', '--ui-official-banner-panel-bg', '--ui-official-banner-rule',
+  '--ui-official-banner-text', '--ui-official-banner-strong', '--ui-official-banner-link', '--ui-help-band-under',
+  '--ui-help-band-heading-size', '--ui-search-radius', '--ui-portal-color', '--ui-portal-color-contrast',
+  '--ui-color-success-subtle', '--ui-color-warning-subtle', '--ui-color-danger-subtle', '--ui-color-info-subtle',
+  '--ui-color-neutral-subtle', '--ui-control-border-width', '--ui-field-size',
+  '--ui-card-pad-sm', '--ui-card-pad-md', '--ui-card-pad-lg', '--ui-link-color',
+  '--ui-heading-color', '--ui-link-color-hover', '--ui-wf-rail-size', '--ui-drawer-inset-top', '--ui-qr-dark',
+  '--ui-qr-light', '--ui-glass-liquid-filter', '--ui-glass-liquid-text-halo', '--ui-backdrop-scrim',
+  '--ui-glass-card-clear-bg', '--ui-glass-card-clear-filter', '--ui-chart-5', '--ui-chart-6', '--ui-signature-ink',
+  '--ui-signature-paper',
+]);
 const names = [...new Set([...css.matchAll(/(--ui-[a-z0-9-]+)\s*:/g)].map((m) => m[1]))]
   .filter((n) => !n.startsWith('--ui-navy-') && !n.startsWith('--ui-z-'))
   // The glass rim is two colours (--ui-glass-highlight-top / -edge); the inset-shadow composite is CSS only.
   .filter((n) => n !== '--ui-glass-highlight')
   // CSS filter lists; UiTokens carries their inputs (glassSheet*/glassClear* floor, ceiling, blur,
   // saturate) and the widgets build them.
-  .filter((n) => n !== '--ui-glass-sheet-filter' && n !== '--ui-glass-clear-filter');
+  .filter((n) => n !== '--ui-glass-sheet-filter' && n !== '--ui-glass-clear-filter')
+  .filter((n) => !ANGULAR_ONLY.has(n));
 
 function kind(n) {
   // Density scales (0.45.0): plain numbers, checked before the --ui-font- family names.
@@ -69,8 +92,11 @@ function kind(n) {
   if (/^--ui-liquid-.*-strength$/.test(n)) return 'percent';
   if (n.startsWith('--ui-gradient-')) return 'gradient';
   if (/^--ui-(shadow-\d|glow-|focus-ring)/.test(n)) return 'shadow';
-  if (/^--ui-(size|space|font-size|radius)/.test(n) || n === '--ui-glass-blur' || n === '--ui-glass-sheet-blur' || n === '--ui-glass-clear-blur') return 'length';
+  if (/^--ui-(size|space|font-size|radius)/.test(n) || n === '--ui-field-radius' || n === '--ui-button-radius' || n === '--ui-glass-blur' || n === '--ui-glass-sheet-blur' || n === '--ui-glass-clear-blur') return 'length';
   if (n.startsWith('--ui-tracking-')) return 'em';
+  if (n === '--ui-glass-card-clear-blur' || n === '--ui-glass-liquid-blur') return 'length';
+  if (/^--ui-glass-(card-clear-(tint|saturate)|card-(floor|ceiling)|liquid-(tint|saturate))$/.test(n)) return 'number';
+  if (n === '--ui-font-weight-heading' || n === '--ui-line-height-heading') return 'number';
   if (n === '--ui-scale-press' || n === '--ui-grain-opacity' || /^--ui-glass-sheet-(tint|floor|ceiling)$/.test(n) || /^--ui-glass-clear-(tint|floor|ceiling|saturate)$/.test(n)) return 'number';
   if (n.startsWith('--ui-motion-')) return 'duration';
   if (n.startsWith('--ui-ease-')) return 'curve';
@@ -96,7 +122,8 @@ for (const theme of THEMES) {
       if (!raw) { out[n] = null; continue; }
       const k = kinds[n];
       probe.removeAttribute('style');
-      if (k === 'color') { probe.style.color = `var(${n})`; out[n] = getComputedStyle(probe).color; }
+      // A token typed as a colour must be one: otherwise the probe silently inherits black.
+      if (k === 'color') { probe.style.color = `var(${n})`; out[n] = CSS.supports('color', raw) ? getComputedStyle(probe).color : `not a colour: ${raw}`; }
       else if (k === 'gradient') { probe.style.backgroundImage = `var(${n})`; out[n] = getComputedStyle(probe).backgroundImage; }
       else if (k === 'shadow') { probe.style.boxShadow = `var(${n})`; out[n] = getComputedStyle(probe).boxShadow; }
       else out[n] = raw;
@@ -269,7 +296,7 @@ function lerpExpr(f) {
 
 const out = [];
 out.push(`// GENERATED by tool/gen_tokens.mjs from the @zouriel/ui (Angular) stylesheets. Do not edit by hand.
-// Re-run the generator after changing tokens.css, theme-palettes.css, theme-dark-orange.css, theme-maldives.css or theme-liquid.css.
+// Re-run the generator after changing tokens.css, theme-palettes.css, theme-dark-orange.css, theme-maldives.css, theme-liquid.css or theme-artsies.css.
 // ignore_for_file: lines_longer_than_80_chars, prefer_const_constructors
 
 part of 'tokens.dart';
@@ -319,10 +346,11 @@ const Map<String, double> uiCompactDensityTokens = {
 ${compactFields.map(({ f, v }) => `  '${f.n}': ${v},`).join('\n')}
 };
 
-/// Compact density applied to a theme's tokens.
+/// Compact density applied to a theme's tokens. Headings never grow: a theme with a smaller type
+/// scale keeps it, as on the web, where the theme's own sizes win.
 extension UiCompactDensity on UiTokens {
   UiTokens withCompactDensity() => copyWith(
-${compactFields.map(({ f, v }) => `        ${f.name}: ${v},`).join('\n')}
+${compactFields.map(({ f, v }) => `        ${f.name}: ${/^--ui-font-size-h/.test(f.n) ? `math.min(${f.name}, ${v})` : v},`).join('\n')}
       );
 }
 `);

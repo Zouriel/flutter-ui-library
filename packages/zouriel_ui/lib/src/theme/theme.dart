@@ -8,7 +8,7 @@ export 'strings.dart';
 export 'tokens.dart' show UiGradientSpec, UiRingShadow, UiThemeName, UiTokens, uiThemeTokens, uiCompactDensityTokens, UiCompactDensity;
 
 /// The package that ships the bundled fonts (Roboto, Space Grotesk, Bricolage Grotesque, JetBrains Mono,
-/// Poppins).
+/// Poppins, Figtree, Unbounded).
 const String uiFontPackage = 'zouriel_ui';
 
 /// The font used for code when a theme names none: bundled, so code looks the same on every device.
@@ -180,14 +180,21 @@ class UiTypography {
     final display = base.copyWith(fontFamily: 'packages/$uiFontPackage/${t.fontDisplay ?? family}');
     TextStyle sized(TextStyle s, double size, FontWeight w, {double height = 1.35, double tracking = 0}) =>
         s.copyWith(fontSize: size, fontWeight: w, height: height, letterSpacing: tracking * size);
+    // A theme may set one weight and line height for every heading (`--ui-font-weight-heading`,
+    // `--ui-line-height-heading`).
+    TextStyle heading(TextStyle s, double size, FontWeight w, {double height = 1.35, double tracking = 0}) {
+      final set = t.fontWeightHeading;
+      return sized(s, size, set == null ? w : FontWeight.values[(set ~/ 100 - 1).clamp(0, 8)], height: t.lineHeightHeading ?? height, tracking: tracking);
+    }
+
     return UiTypography(
-      h1: sized(display, t.fontSizeH1, FontWeight.w700, height: 1.1, tracking: t.trackingTighter),
-      h2: sized(display, t.fontSizeH2, FontWeight.w700, height: 1.18, tracking: t.trackingTight),
-      h3: sized(display, t.fontSizeH3, FontWeight.w600, tracking: t.trackingTight),
-      h4: sized(base, t.fontSizeLg, FontWeight.w600),
-      h5: sized(base, t.fontSizeH5, FontWeight.w600),
+      h1: heading(display, t.fontSizeH1, FontWeight.w700, height: 1.1, tracking: t.trackingTighter),
+      h2: heading(display, t.fontSizeH2, FontWeight.w700, height: 1.18, tracking: t.trackingTight),
+      h3: heading(display, t.fontSizeH3, FontWeight.w600, tracking: t.trackingTight),
+      h4: heading(base, t.fontSizeLg, FontWeight.w600),
+      h5: heading(base, t.fontSizeH5, FontWeight.w600),
       // Rendered upper-case by UiText; TextStyle has no text-transform.
-      h6: sized(base, t.fontSizeH6, FontWeight.w600, tracking: 0.04).copyWith(color: t.textMuted),
+      h6: heading(base, t.fontSizeH6, FontWeight.w600, tracking: 0.04).copyWith(color: t.textMuted),
       body: base.copyWith(fontSize: t.fontSizeMd, height: 1.45),
       caption: base.copyWith(fontSize: t.fontSizeSm, color: t.textMuted),
       label: base.copyWith(fontSize: t.fontSizeSm, fontWeight: FontWeight.w600),
@@ -309,6 +316,8 @@ const List<UiThemeName> uiCurrentThemes = [
   UiThemeName.cocoaDark,
   UiThemeName.violet,
   UiThemeName.violetDark,
+  UiThemeName.artsies,
+  UiThemeName.artsiesDark,
 ];
 
 /// The legacy built-in themes (the web `UI_LEGACY_THEMES`): still supported (the ten palette skins
@@ -344,6 +353,7 @@ const Map<UiThemeName, UiThemeName> _uiDayNight = {
   UiThemeName.graphite: UiThemeName.graphiteDark,
   UiThemeName.cocoa: UiThemeName.cocoaDark,
   UiThemeName.violet: UiThemeName.violetDark,
+  UiThemeName.artsies: UiThemeName.artsiesDark,
 };
 
 /// The other half of [theme]'s day/night pair, or dark for a theme without one (what
@@ -504,7 +514,7 @@ class UiThemeController extends ChangeNotifier {
   void setStrings(UiStrings strings) => setConfig(_config.copyWith(strings: strings));
 
   /// Flips day and night (the web `UiThemeService.toggle`): dark <-> light, a built-in `x` / `xDark`
-  /// pair (navy, maldives and the liquid themes) to its other half, and the deprecated winterDark <->
+  /// pair (navy, maldives, artsies and the liquid themes) to its other half, and the deprecated winterDark <->
   /// winterLight; from any other theme it goes to dark.
   void toggle() => set(uiToggledTheme(_theme));
 }

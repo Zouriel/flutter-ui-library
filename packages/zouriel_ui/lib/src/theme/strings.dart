@@ -116,6 +116,20 @@ class UiStrings {
     this.resize = 'Resize',
     this.breadcrumb = 'Breadcrumb',
     this.showMore = 'Show {n} more',
+    this.coverProgress = '{n}% done',
+    this.shelfSeeAll = 'See all',
+    this.shelfBack = 'Scroll back',
+    this.shelfForward = 'Scroll forward',
+    this.comments = 'Comments',
+    this.commentPlaceholder = 'Add a comment',
+    this.commentReplyTo = 'Reply to {name}',
+    this.commentPost = 'Post',
+    this.commentReply = 'Reply',
+    this.commentLike = 'Like the comment by {name} ({n})',
+    this.commentActions = 'Actions for the comment by {name}',
+    this.commentMoreReplies = 'Show {n} more replies',
+    this.commentLoadMore = 'Load more comments',
+    this.commentNone = 'No comments yet',
     this.onThisPage = 'On this page',
     this.otpLabel = 'One-time code',
     this.otpDigit = 'Digit {n}',
@@ -356,6 +370,20 @@ class UiStrings {
     resize: 'ސައިޒް ބަދަލުކުރޭ',
     breadcrumb: 'ތިބާ މިހުރި ތަން',
     showMore: 'އިތުރު {n} ދައްކާ',
+    coverProgress: '{n}% ނިމިފައި',
+    shelfSeeAll: 'ހުރިހާ އެއްޗެއް ބަލާ',
+    shelfBack: 'ފަހަތަށް',
+    shelfForward: 'ކުރިއަށް',
+    comments: 'ކޮމެންޓްތައް',
+    commentPlaceholder: 'ކޮމެންޓެއް ލިޔުއްވާ',
+    commentReplyTo: '{name} އަށް ޖަވާބު',
+    commentPost: 'ފޮނުވާ',
+    commentReply: 'ޖަވާބު',
+    commentLike: '{name} ގެ ކޮމެންޓް ލައިކް ކުރޭ ({n})',
+    commentActions: '{name} ގެ ކޮމެންޓަށް ކުރެވޭ ކަންތައް',
+    commentMoreReplies: 'އިތުރު {n} ޖަވާބު ދައްކާ',
+    commentLoadMore: 'އިތުރު ކޮމެންޓް ދައްކާ',
+    commentNone: 'އަދި ކޮމެންޓެއް ނެތް',
     onThisPage: 'މި ޞަފްޙާގައި',
     otpLabel: 'އެއްފަހަރު ބޭނުންކުރާ ކޯޑު',
     otpDigit: 'ނަންބަރު {n}',
@@ -790,6 +818,48 @@ class UiStrings {
 
   /// Breadcrumbs collapsed items ({n}).
   final String showMore;
+
+  /// A cover card's progress bar ({n}).
+  final String coverProgress;
+
+  /// A shelf's link to everything in it.
+  final String shelfSeeAll;
+
+  /// A shelf's back arrow.
+  final String shelfBack;
+
+  /// A shelf's forward arrow.
+  final String shelfForward;
+
+  /// The comment list's name.
+  final String comments;
+
+  /// The new-comment box.
+  final String commentPlaceholder;
+
+  /// A reply box ({name}).
+  final String commentReplyTo;
+
+  /// Sends a comment.
+  final String commentPost;
+
+  /// Opens a reply box.
+  final String commentReply;
+
+  /// A comment's heart ({name}, {n}).
+  final String commentLike;
+
+  /// A comment's menu ({name}).
+  final String commentActions;
+
+  /// Loads replies ({n}).
+  final String commentMoreReplies;
+
+  /// Loads more comments.
+  final String commentLoadMore;
+
+  /// An empty thread.
+  final String commentNone;
 
   /// Anchor nav default name.
   final String onThisPage;
@@ -1281,6 +1351,20 @@ class UiStrings {
     String? resize,
     String? breadcrumb,
     String? showMore,
+    String? coverProgress,
+    String? shelfSeeAll,
+    String? shelfBack,
+    String? shelfForward,
+    String? comments,
+    String? commentPlaceholder,
+    String? commentReplyTo,
+    String? commentPost,
+    String? commentReply,
+    String? commentLike,
+    String? commentActions,
+    String? commentMoreReplies,
+    String? commentLoadMore,
+    String? commentNone,
     String? onThisPage,
     String? otpLabel,
     String? otpDigit,
@@ -1516,6 +1600,20 @@ class UiStrings {
         resize: resize ?? this.resize,
         breadcrumb: breadcrumb ?? this.breadcrumb,
         showMore: showMore ?? this.showMore,
+        coverProgress: coverProgress ?? this.coverProgress,
+        shelfSeeAll: shelfSeeAll ?? this.shelfSeeAll,
+        shelfBack: shelfBack ?? this.shelfBack,
+        shelfForward: shelfForward ?? this.shelfForward,
+        comments: comments ?? this.comments,
+        commentPlaceholder: commentPlaceholder ?? this.commentPlaceholder,
+        commentReplyTo: commentReplyTo ?? this.commentReplyTo,
+        commentPost: commentPost ?? this.commentPost,
+        commentReply: commentReply ?? this.commentReply,
+        commentLike: commentLike ?? this.commentLike,
+        commentActions: commentActions ?? this.commentActions,
+        commentMoreReplies: commentMoreReplies ?? this.commentMoreReplies,
+        commentLoadMore: commentLoadMore ?? this.commentLoadMore,
+        commentNone: commentNone ?? this.commentNone,
         onThisPage: onThisPage ?? this.onThisPage,
         otpLabel: otpLabel ?? this.otpLabel,
         otpDigit: otpDigit ?? this.otpDigit,
@@ -1753,6 +1851,20 @@ class UiStrings {
         'resize': resize,
         'breadcrumb': breadcrumb,
         'showMore': showMore,
+        'coverProgress': coverProgress,
+        'shelfSeeAll': shelfSeeAll,
+        'shelfBack': shelfBack,
+        'shelfForward': shelfForward,
+        'comments': comments,
+        'commentPlaceholder': commentPlaceholder,
+        'commentReplyTo': commentReplyTo,
+        'commentPost': commentPost,
+        'commentReply': commentReply,
+        'commentLike': commentLike,
+        'commentActions': commentActions,
+        'commentMoreReplies': commentMoreReplies,
+        'commentLoadMore': commentLoadMore,
+        'commentNone': commentNone,
         'onThisPage': onThisPage,
         'otpLabel': otpLabel,
         'otpDigit': otpDigit,

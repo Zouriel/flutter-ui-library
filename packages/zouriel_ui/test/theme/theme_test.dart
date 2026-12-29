@@ -15,7 +15,7 @@ void main() {
     expect(dark.sizeMd, 30);
     expect(dark.motionBase, const Duration(milliseconds: 200));
     expect(uiThemeTokens[UiThemeName.darkOrange]!.fontDefault, 'Space Grotesk');
-    expect(uiThemeTokens.length, 31);
+    expect(uiThemeTokens.length, 33);
     // The maldives theme and its brand tokens (theme-maldives.css).
     final m = uiThemeTokens[UiThemeName.maldives]!;
     expect(m.bg, const Color(0xfff3f8fb));

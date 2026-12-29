@@ -38,7 +38,7 @@ class FoundationPage extends StatelessWidget {
         DocSection(
           name: 'Themes',
           widget: 'UiThemeController',
-          summary: 'Nineteen current themes: Navy Dark and Navy Light (dark and light, the defaults; also navyDark and navy), Dark Orange with its own fonts, Maldives and Maldives Dark (the sea theme by day and by night, with Poppins and its own sea backdrops), and twelve liquid themes (rugged, glacier, oxblood, graphite, cocoa and violet, each with a dark twin) made for glass over UiLiquidBackdrop (see Motion & FX). The legacy themes below them still work unchanged but are not for new work; winterDark and winterLight are the retired Winter names, now aliases of the Navy themes. Each tile renders in its own theme with UiThemeScope. Tap one to switch the whole app; theme changes animate.',
+          summary: 'Twenty-one current themes: Navy Dark and Navy Light (dark and light, the defaults; also navyDark and navy), Dark Orange with its own fonts, Maldives and Maldives Dark (the sea theme by day and by night, with Poppins and its own sea backdrops), and twelve liquid themes (rugged, glacier, oxblood, graphite, cocoa and violet, each with a dark twin) made for glass over UiLiquidBackdrop (see Motion & FX), and Artsies with its dark twin (violet and pink, Unbounded headings, pill buttons). The legacy themes below them still work unchanged but are not for new work; winterDark and winterLight are the retired Winter names, now aliases of the Navy themes. Each tile renders in its own theme with UiThemeScope. Tap one to switch the whole app; theme changes animate.',
           demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space3, children: [
             for (final (i, group) in [uiCurrentThemes, uiLegacyThemes].indexed) ...[
               if (i == 1) const UiText('Legacy themes', variant: UiTextVariant.h5),
@@ -70,7 +70,7 @@ class FoundationPage extends StatelessWidget {
             ApiRow('isLegacyTheme(name)', 'bool', 'Whether a theme is one of the legacy ones.'),
             ApiRow('setConfig(config)', 'method', 'Change UiConfig (glass, radius, animations, font).'),
           ],
-          shapes: 'enum UiThemeName { dark, light, lightOrange, lightPink, lightTeal, lightPurple,\n  lightPurpleGold, darkPink, darkTeal, darkPurple, goldBlack, goldRed, darkOrange,\n  maldives, maldivesDark, navy, navyDark, rugged, ruggedDark, glacier, glacierDark,\n  oxblood, oxbloodDark, graphite, graphiteDark, cocoa, cocoaDark, violet, violetDark,\n  winterDark, winterLight }',
+          shapes: 'enum UiThemeName { dark, light, lightOrange, lightPink, lightTeal, lightPurple,\n  lightPurpleGold, darkPink, darkTeal, darkPurple, goldBlack, goldRed, darkOrange,\n  maldives, maldivesDark, navy, navyDark, rugged, ruggedDark, glacier, glacierDark,\n  oxblood, oxbloodDark, graphite, graphiteDark, cocoa, cocoaDark, violet, violetDark,\n  artsies, artsiesDark, winterDark, winterLight }',
         ),
         DocSection(
           name: 'Density',

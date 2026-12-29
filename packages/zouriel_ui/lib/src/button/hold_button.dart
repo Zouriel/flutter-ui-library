@@ -73,7 +73,7 @@ class UiHoldButtonState extends State<UiHoldButton> {
     final theme = context.uiTheme;
     final t = theme.tokens;
     final rounded = theme.config.radius;
-    final r = !rounded ? 0.0 : widget.variant == UiButtonVariant.brand ? t.radiusPill : widget.size == UiSize.xl ? t.radiusLg : t.radius;
+    final r = !rounded ? 0.0 : widget.variant == UiButtonVariant.brand ? t.radiusPill : widget.size == UiSize.xl ? math.max(t.radiusLg, t.buttonRadius) : t.buttonRadius;
     final fg = switch (widget.variant) {
       UiButtonVariant.primary || UiButtonVariant.brand => t.primaryContrast,
       UiButtonVariant.secondary => t.secondaryContrast,

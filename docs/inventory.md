@@ -2161,3 +2161,24 @@ File: `card/src/photo-card.ts`
 `ui-photo-grid` — lays photo cards out as a named list: a snapping swipe row on phones (`itemWidth`, 72% by default) and columns from 48rem (`row`, `columns`), `bento` or `mosaic`.
 - Flutter: `UiPhotoGrid(children, variant, columns, label, itemWidth, gutter)`, `UiPhotoGridItemWidth.percent/.px`, `UiPhotoGridVariant`
 - [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+## Covers, shelves and comments (0.149.0)
+
+### UiCoverCard & UiCoverGrid (components, `ui-cover-card`, `ui-cover-grid`)
+File: `card/src/cover-card.ts`
+- Flutter: `UiCoverCard(title, src, image, alt, href, target, ratio, creator, creatorHref, creatorAvatar, meta, badge, badgeTone, progress, colors, loading, coverAction, onActivate)`, `UiCoverGrid(children, min, gap)`
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+### UiShelf (component, `ui-shelf`)
+File: `layout/src/shelf.ts`
+- Flutter: `UiShelf(heading, children, description, href, linkLabel, itemWidth, label, onSeeAll)`
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+### UiCommentThread (component, `ui-comment-thread`)
+File: `data/src/comment-thread.ts`
+- Flutter: `UiCommentThread(comments, canWrite, me, maxLength, placeholder, busy, loading, hasMore, emptyText, signedOut, onPost, onLike, onAction, onMore, onMoreReplies)`, `UiCommentThreadState.clear()` through a `GlobalKey`; `UiComment`, `UiCommentAction`, `UiCommentUser`, `UiCommentPost`
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+### Themes `artsies`, `artsies-dark`
+- Flutter: `UiThemeName.artsies` / `artsiesDark`; Figtree and Unbounded are bundled.
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase

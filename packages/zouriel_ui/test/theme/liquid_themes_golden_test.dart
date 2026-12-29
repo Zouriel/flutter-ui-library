@@ -70,7 +70,10 @@ void main() {
 
   // The themes this change adds or changes (Navy and the liquid themes). Maldives is left as it was:
   // its brand button labels a sand-to-deep gradient in white, which fails on the light stops (web too).
-  for (final th in uiCurrentThemes.where((t) => t != UiThemeName.darkOrange && t != UiThemeName.maldives && t != UiThemeName.maldivesDark)) {
+  // Artsies is checked from its tokens in theme_roster_test.dart: on its gradient button and thin
+  // Figtree strokes this guideline reads anti-aliased blends as the text colour.
+  const unsampled = {UiThemeName.darkOrange, UiThemeName.maldives, UiThemeName.maldivesDark, UiThemeName.artsies, UiThemeName.artsiesDark};
+  for (final th in uiCurrentThemes.where((t) => !unsampled.contains(t))) {
     testWidgets('meets the text contrast guideline on the sample in ${th.name}', (tester) async {
       // Animations off: the backdrop stands still, so the tree settles (it never does while it flows).
       tester.view.physicalSize = const Size(390, 900) * tester.view.devicePixelRatio;

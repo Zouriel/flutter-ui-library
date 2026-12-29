@@ -4,6 +4,7 @@ import 'package:zouriel_ui/map.dart';
 import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../docs/doc.dart';
+import 'artsies_sections.dart';
 
 /// A labelled cell for the layout demos.
 class _Cell extends StatelessWidget {
@@ -615,6 +616,7 @@ class _LayoutPageState extends State<LayoutPage> {
             ApiRow('breakpoint', 'double', 'The width from which the two sit side by side.', def: '960'),
           ],
         ),
+        const ShelfSection(),
       ],
     );
   }
