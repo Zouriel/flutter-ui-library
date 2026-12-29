@@ -2024,3 +2024,11 @@ same numbers. Where Flutter differs:
   is the web's `UI_BOTTOM_NAV_FLOATING_SPACE`.
 - The floating glass uses the CSS values as deviations (blur 10, shadow 14), so it matches the website; `glass` keeps this
   library's usual half of `--ui-glass-blur`.
+
+**Point picker (0.148).** `UiPointPicker`, the web `ui-point-picker`. Where Flutter differs:
+
+- `image` (an `ImageProvider`) for `src`; `disabled` is `enabled`; the two-way `points` and `active` are value plus
+  `onPointsChanged` / `onActiveChanged`.
+- A handle's touch target is pushed inward at the picture's edges (the dot stays on the point): a widget can't be hit
+  outside its parent's box.
+- A handle's recognizer wins the arena on touch-down, so no scroll view around it can take the drag.

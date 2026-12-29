@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:zouriel_ui/zouriel_ui.dart';
 
 import '../docs/doc.dart';
@@ -30,6 +31,14 @@ class _FormsChoiceSectionsState extends State<FormsChoiceSections> {
   String _lastPicked = '';
   String? _satisfaction = '4';
   UiAnchor _anchor = UiAnchor.centre;
+  List<UiPickerPoint> _points = const [
+    UiPickerPoint(id: 'start', x: 0.2, y: 0.7, label: 'Start', icon: HugeIcons.strokeRoundedHome01),
+    UiPickerPoint(id: 'middle', x: 0.5, y: 0.4, label: 'Middle'),
+    UiPickerPoint(id: 'end', x: 0.8, y: 0.6, label: 'End'),
+  ];
+  String _activePoint = 'middle';
+  bool _pointPath = true;
+  int _pointCommits = 0;
   final _tokenKey = GlobalKey<UiTokenInputState>();
   List<UiTokenRun> _message = const [UiTokenRun.text('Dear '), UiTokenRun.token('guest.name'), UiTokenRun.text(', see you on '), UiTokenRun.token('event.date'), UiTokenRun.text('.')];
 
@@ -164,6 +173,54 @@ UiSwitch(value: wifi, label: 'Wi-Fi', onChanged: (v) => setState(() => wifi = v)
           ApiRow('showValue', 'bool', 'Print the value beside the track.', def: 'true'),
           ApiRow('format', 'String Function(double)?', 'Formats the shown and announced value.'),
         ],
+      ),
+      DocSection(
+        name: 'Point picker',
+        widget: 'UiPointPicker',
+        summary: "Places points on a picture. Drag a handle, or tap the picture to move the active one there; a focused handle moves with the arrow keys (0.01, with Shift 0.05). A handle shows its icon, or its number. A drag from a handle never scrolls the page, while a swipe on the picture still does. Screen readers get each handle's label and where it is.",
+        demo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: t.space3, children: [
+          UiPointPicker(
+            image: const AssetImage('assets/demo/sunset.jpg'),
+            alt: 'Sunset over the sea',
+            ratio: 16 / 9,
+            maxHeight: 360,
+            path: _pointPath,
+            enabled: enabled,
+            points: _points,
+            active: _activePoint,
+            onPointsChanged: (v) => setState(() => _points = v),
+            onActiveChanged: (v) => setState(() => _activePoint = v),
+            onCommitted: (_) => setState(() => _pointCommits++),
+          ),
+          UiSwitch(value: _pointPath, label: 'Join the points', onChanged: (v) => setState(() => _pointPath = v)),
+          Text('${_points.map((p) => '${p.label} ${(p.x * 100).round()}, ${(p.y * 100).round()}').join(' · ')} · moves finished: $_pointCommits', style: caption),
+        ]),
+        code: """UiPointPicker(
+  image: const AssetImage('assets/room.jpg'),
+  alt: 'Floor plan',
+  ratio: 16 / 9,
+  maxHeight: 360,
+  path: true,
+  points: points,
+  active: active,
+  onPointsChanged: (v) => setState(() => points = v),
+  onActiveChanged: (id) => setState(() => active = id),
+  onCommitted: saveUndoStep,
+)""",
+        api: const [
+          ApiRow('image', 'ImageProvider', 'The picture (the web src).'),
+          ApiRow('alt', 'String', 'Its text alternative.', def: "''"),
+          ApiRow('ratio', 'double?', 'Width / height of the frame; the picture covers it. Null takes the picture\'s own (4/3 until it loads).'),
+          ApiRow('maxHeight', 'double?', 'Most height; the frame narrows to keep its ratio.'),
+          ApiRow('points', 'List<UiPickerPoint>', 'The points, in order.'),
+          ApiRow('onPointsChanged', 'ValueChanged<List<UiPickerPoint>>?', 'While dragging, on a tap and on each key press. Null disables it.'),
+          ApiRow('active', 'String?', 'Id of the point a tap on the picture moves.'),
+          ApiRow('onActiveChanged', 'ValueChanged<String>?', 'A handle was tapped, dragged or moved by key.'),
+          ApiRow('onCommitted', 'ValueChanged<List<UiPickerPoint>>?', 'Once when a drag, tap or key press that moved a point ends.'),
+          ApiRow('enabled', 'bool', 'False: no dragging, tapping or keys; a swipe scrolls from anywhere.', def: 'true'),
+          ApiRow('path', 'bool', 'A thin line joining the points in order.', def: 'false'),
+        ],
+        shapes: 'class UiPickerPoint { String id; double x; double y; String label; UiIconData? icon; } // x, y: 0 to 1',
       ),
       DocSection(
         name: 'Rating',

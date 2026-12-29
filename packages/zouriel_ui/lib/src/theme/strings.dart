@@ -210,6 +210,7 @@ class UiStrings {
     this.meter = 'Meter',
     this.chosenFiles = 'Chosen files',
     this.slider = 'Slider',
+    this.pointPosition = '{x}% across, {y}% down',
     this.selectionCount = '{n} selected',
     this.clearSelection = 'Clear',
     this.cancelSelection = 'Cancel selection',
@@ -449,6 +450,7 @@ class UiStrings {
     meter: 'މީޓަރު',
     chosenFiles: 'ހޮވި ފައިލްތައް',
     slider: 'ސްލައިޑަރު',
+    pointPosition: 'ހުރަހަށް {x}%، ތިރިއަށް {y}%',
     selectionCount: '{n} ހޮވިފައި',
     clearSelection: 'ހޮވުން ފޮހެލާ',
     cancelSelection: 'ހޮވުން ހުއްޓާލާ',
@@ -1071,6 +1073,9 @@ class UiStrings {
   /// Slider default name.
   final String slider;
 
+  /// Point picker (0.148.0): where a handle is (`{x}`, `{y}` in percent).
+  final String pointPosition;
+
   /// Selection bar (0.51.0): how many are selected.
   final String selectionCount;
 
@@ -1370,6 +1375,7 @@ class UiStrings {
     String? meter,
     String? chosenFiles,
     String? slider,
+    String? pointPosition,
     String? selectionCount,
     String? clearSelection,
     String? cancelSelection,
@@ -1604,6 +1610,7 @@ class UiStrings {
         meter: meter ?? this.meter,
         chosenFiles: chosenFiles ?? this.chosenFiles,
         slider: slider ?? this.slider,
+        pointPosition: pointPosition ?? this.pointPosition,
         selectionCount: selectionCount ?? this.selectionCount,
         clearSelection: clearSelection ?? this.clearSelection,
         cancelSelection: cancelSelection ?? this.cancelSelection,
@@ -1840,6 +1847,7 @@ class UiStrings {
         'meter': meter,
         'chosenFiles': chosenFiles,
         'slider': slider,
+        'pointPosition': pointPosition,
         'selectionCount': selectionCount,
         'clearSelection': clearSelection,
         'cancelSelection': cancelSelection,

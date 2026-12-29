@@ -664,6 +664,15 @@ File: `form/src/anchor-picker.ts`
 - [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
 
 - interface `UiAnchor` (anchor-picker.ts)
+### UiPointPicker (component, `ui-point-picker`)
+File: `form/src/point-picker.ts`  
+`ui-point-picker` — places points on a picture: drag a handle, tap the picture to move the active one, or use the arrow keys (0.01, with Shift 0.05). A drag from a handle never scrolls the page.  
+- Inputs: `src`, `alt` = '', `ratio`, `maxHeight`, `disabled` = false, `path` = false
+- Two-way: `points`: UiPickerPoint[]; `active`: string | null
+- Outputs: `committed`
+- [x] Flutter port  - [x] widget tests  - [x] golden/visual check  - [x] showcase
+
+- interface `UiPickerPoint` (point-picker.ts)
 ### UiCheckboxGroup (component, `ui-checkbox-group`)
 File: `form/src/checkbox-group.ts`  
 `ui-checkbox-group` — multi-select checkbox set (CVA; value is string[]). Set `selectAll` to prepend a master checkbox that ticks or clears every enabled option. It shows an indeterminate state while the selection is partial, and never touches disabled options — the consumer's disabled rules stay authoritative.  

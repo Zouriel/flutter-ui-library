@@ -15,6 +15,7 @@ export '../forms/choice/choice_grid.dart';
 export '../forms/choice/color_picker.dart';
 export '../forms/choice/file_upload.dart';
 export '../forms/choice/marks.dart' show UiCheckMark, UiRadioMark;
+export '../forms/choice/point_picker.dart';
 export '../forms/choice/radio_group.dart';
 export '../forms/choice/rating.dart' show UiRating;
 export '../forms/choice/slider.dart';
