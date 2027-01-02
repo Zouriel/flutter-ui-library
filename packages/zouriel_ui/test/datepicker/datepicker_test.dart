@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -307,4 +308,30 @@ void main() {
       ));
     });
   });
+
+  for (final size in const [Size(390, 844), Size(320, 568), Size(844, 390)]) {
+    testWidgets('a month of six weeks is reached to its last day from a field mid-screen at $size', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        String? picked;
+        await pumpUi(
+          tester,
+          Padding(padding: EdgeInsets.only(top: size.height / 2 - 20), child: UiDatePicker(value: '2027-01-08', onChanged: (v) => picked = v)),
+          size: size,
+        );
+        await tester.tap(find.byType(UiDatePicker));
+        await tester.pumpAndSettle();
+        final last = find.bySemanticsLabel('January 31, 2027');
+        await tester.ensureVisible(last);
+        await tester.pumpAndSettle();
+        final r = tester.getRect(last);
+        expect(r.bottom, lessThanOrEqualTo(size.height));
+        await tester.tap(last, warnIfMissed: true);
+        await tester.pumpAndSettle();
+        expect(picked, '2027-01-31');
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 }

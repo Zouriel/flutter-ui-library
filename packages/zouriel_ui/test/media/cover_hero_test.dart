@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -107,6 +108,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(opacity(), 1);
     expect(ignoring(), isFalse);
+  });
+
+  testWidgets('on a white picture the controls and the copy stand out at 4.5:1, below a status bar too', (tester) async {
+    final white = (await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(const Color(0xFFFFFFFF), BlendMode.src);
+      final png = await (await recorder.endRecording().toImage(40, 30)).toByteData(format: ui.ImageByteFormat.png);
+      return MemoryImage(png!.buffer.asUint8List());
+    }))!;
+    const boundary = Key('b'), back = Key('back'), options = Key('options'), title = Key('title'), when = Key('when');
+    for (final (theme, bar, buttons) in [(UiThemeName.dark, 0.0, true), (UiThemeName.light, 59.0, true), (UiThemeName.light, 0.0, false)]) {
+      await pumpUi(tester, theme: theme, RepaintBoundary(
+        key: boundary,
+        child: UiCoverHero(
+          image: white,
+          topStart: Padding(padding: EdgeInsets.only(top: bar), child: const SizedBox(key: back, width: 110, height: 32)),
+          topEnd: Padding(padding: EdgeInsets.only(top: bar), child: const SizedBox(key: options, width: 90, height: 32)),
+          actions: buttons ? const SizedBox(width: 90, height: 32) : null,
+          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(key: title, width: 320, height: 70), SizedBox(key: when, width: 200, height: 18)]),
+        ),
+      ));
+      await tester.runAsync(() => precacheImage(white, tester.element(find.byKey(title))));
+      await tester.pumpAndSettle();
+      final origin = tester.getTopLeft(find.byKey(boundary));
+      final shot = (await tester.runAsync(() async {
+        final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(boundary)).toImage();
+        return (image.width, (await image.toByteData())!);
+      }))!;
+      double against(Offset at) {
+        final i = ((at.dy - origin.dy).floor() * shot.$1 + (at.dx - origin.dx).floor()) * 4, b = shot.$2;
+        final under = Color.fromARGB(255, b.getUint8(i), b.getUint8(i + 1), b.getUint8(i + 2));
+        return 1.05 / (under.computeLuminance() + 0.05);
+      }
+
+      for (final k in [back, options, title, when]) {
+        final r = tester.getRect(find.byKey(k)).deflate(1);
+        for (final at in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+          expect(against(at), greaterThanOrEqualTo(4.5), reason: '$k at $at, $theme, status bar $bar, buttons $buttons');
+        }
+      }
+      // The picture itself still shows between them.
+      expect(against(Offset(tester.getCenter(find.byKey(title)).dx, tester.getTopLeft(find.byKey(title)).dy - 75)), lessThan(6));
+    }
   });
 
   testWidgets('golden: cover hero in dark and light themes', (tester) async {

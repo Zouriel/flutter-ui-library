@@ -147,6 +147,8 @@ class _UiDatePickerState extends State<UiDatePicker> {
     return UiAnchoredOverlay(
       controller: _overlay,
       onDismiss: _close,
+      // A month of six weeks on a phone is taller than half the screen.
+      mayCoverAnchor: true,
       panelBuilder: (context, anchor) => Semantics(
         scopesRoute: true,
         namesRoute: true,
@@ -162,13 +164,15 @@ class _UiDatePickerState extends State<UiDatePicker> {
               borderRadius: BorderRadius.circular(theme.radius()),
               boxShadow: t.shadow2,
             ),
-            child: UiCalendarView(
-              value: widget.value,
-              min: widget.min,
-              max: widget.max,
-              raised: true,
-              autofocus: true,
-              onPick: _pick,
+            child: SingleChildScrollView(
+              child: UiCalendarView(
+                value: widget.value,
+                min: widget.min,
+                max: widget.max,
+                raised: true,
+                autofocus: true,
+                onPick: _pick,
+              ),
             ),
           ),
         ),

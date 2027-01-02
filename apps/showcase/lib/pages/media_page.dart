@@ -279,7 +279,7 @@ class _MediaPageState extends State<MediaPage> {
           api: const [
             ApiRow('image', 'ImageProvider?', 'Decorative cover; missing or broken uses the page surface.'),
             ApiRow('minHeight', 'double', '272, or 320 at widths of 900 and above.', def: '272'),
-            ApiRow('fadeBottom / scrimTop / scrimStart', 'bool', 'Bottom-to-page fade and subtle contrast layers.', def: 'true'),
+            ApiRow('fadeBottom / scrimTop / scrimStart', 'bool', 'Bottom-to-page fade, and shades that keep the light text readable on any picture, a white one too.', def: 'true'),
             ApiRow('coverMenu', 'List<UiMenuItem>', 'Non-empty makes the cover an accessible menu trigger.', def: '[]'),
             ApiRow('coverActionLabel', 'String', 'Accessible name of the editable cover.', def: "'Change cover image'"),
             ApiRow('position / repositionable', 'UiRepositionPosition / bool', 'Saved focal point and in-place editing state.', def: 'center / false'),

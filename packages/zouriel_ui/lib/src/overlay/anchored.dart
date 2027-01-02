@@ -25,6 +25,7 @@ class UiAnchoredOverlay extends StatefulWidget {
     this.minWidth = 0,
     this.onDismiss,
     this.dismissOnTapOutside = true,
+    this.mayCoverAnchor = false,
   });
 
   final OverlayPortalController controller;
@@ -47,6 +48,9 @@ class UiAnchoredOverlay extends StatefulWidget {
   final double minWidth;
   final VoidCallback? onDismiss;
   final bool dismissOnTapOutside;
+
+  /// A panel that can't shrink (a calendar) may use the whole screen's height, over the anchor if neither side has the room.
+  final bool mayCoverAnchor;
 
   @override
   State<UiAnchoredOverlay> createState() => _UiAnchoredOverlayState();
@@ -89,6 +93,7 @@ class _UiAnchoredOverlayState extends State<UiAnchoredOverlay> {
               safe: safe,
               matchWidth: widget.matchAnchorWidth,
               minWidth: widget.minWidth,
+              mayCoverAnchor: widget.mayCoverAnchor,
               textDirection: Directionality.of(context),
             ),
             child: panel,
@@ -112,6 +117,7 @@ class UiAnchorLayout extends SingleChildLayoutDelegate {
     this.matchWidth = false,
     this.minWidth = 0,
     this.textDirection = TextDirection.ltr,
+    this.mayCoverAnchor = false,
   });
 
   final Rect anchor;
@@ -121,6 +127,7 @@ class UiAnchorLayout extends SingleChildLayoutDelegate {
   final bool matchWidth;
   final double minWidth;
   final TextDirection textDirection;
+  final bool mayCoverAnchor;
 
   bool get _vertical => placement != UiPlacement.start && placement != UiPlacement.end;
   bool get _prefersTop => placement == UiPlacement.top || placement == UiPlacement.topStart || placement == UiPlacement.topEnd;
@@ -133,7 +140,7 @@ class UiAnchorLayout extends SingleChildLayoutDelegate {
     }
     final below = area.bottom - anchor.bottom - gap;
     final above = anchor.top - area.top - gap;
-    final maxH = math.max(0.0, math.max(below, above));
+    final maxH = math.max(0.0, mayCoverAnchor ? area.height : math.max(below, above));
     if (matchWidth) {
       final w = math.min(math.max(anchor.width, minWidth), area.width);
       return BoxConstraints(minWidth: w, maxWidth: w, maxHeight: maxH);
@@ -189,5 +196,5 @@ class UiAnchorLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(UiAnchorLayout old) =>
-      old.anchor != anchor || old.placement != placement || old.gap != gap || old.safe != safe || old.matchWidth != matchWidth || old.minWidth != minWidth;
+      old.anchor != anchor || old.placement != placement || old.gap != gap || old.safe != safe || old.matchWidth != matchWidth || old.minWidth != minWidth || old.mayCoverAnchor != mayCoverAnchor;
 }
